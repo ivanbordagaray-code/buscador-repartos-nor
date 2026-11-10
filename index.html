@@ -445,10 +445,12 @@
   }
 
   /* ---------- Armar el día ---------- */
+  .ad-help{margin:0 0 14px;padding:10px 12px;background:var(--panel-2);border-left:3px solid var(--amber);border-radius:6px;font-size:14px;line-height:1.5;color:var(--text);}
+  .ad-sub{margin:8px 0 4px;font-size:12px;font-weight:600;color:var(--text-muted);text-transform:uppercase;letter-spacing:.03em;}
   .ad-days{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 14px;}
   .ad-day{border:1px solid var(--border);background:var(--panel);color:var(--text);border-radius:999px;padding:7px 16px;font:600 14px 'Inter',sans-serif;cursor:pointer;}
   .ad-day.on{background:var(--amber);color:#FFFFFF;border-color:var(--amber);}
-  .ad-sec{display:flex;gap:6px;margin:0 0 14px;border-bottom:1px solid var(--border);}
+  .ad-sec{flex-wrap:wrap;display:flex;gap:6px;margin:0 0 14px;border-bottom:1px solid var(--border);}
   .ad-sec button{background:none;border:0;border-bottom:3px solid transparent;margin-bottom:-1px;padding:8px 12px;font:600 14px 'Inter',sans-serif;color:var(--text-muted);cursor:pointer;}
   .ad-sec button.on{color:var(--text);border-bottom-color:var(--amber);}
   .ad-bar{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin:0 0 12px;color:var(--text-muted);font-size:13.5px;}
@@ -1723,25 +1725,33 @@ function adMatch(items, k){
 
 function renderArmarDia(main){
   const P = PLAN_DIA.plan[adS.day], DR = PLAN_DIA.drivers, DIAS = PLAN_DIA.dias;
-  const days = DIAS.map((n,i) => `<button class="ad-day ${i===adS.day?'on':''}" data-d="${i}">${n}</button>`).join('');
+  const hoyIdx = (new Date().getDay()===0 ? -1 : new Date().getDay()-1);
+  const days = DIAS.map((n,i) => `<button class="ad-day ${i===adS.day?'on':''}" data-d="${i}">${n}${i===hoyIdx?' (hoy)':''}</button>`).join('');
   const sec = `<div class="ad-sec">
-    <button data-s="plan" class="${adS.sec==='plan'?'on':''}">Plan del día</button>
-    <button data-s="armar" class="${adS.sec==='armar'?'on':''}">Pegar lista y sugerir</button>
-    <button data-s="cubre" class="${adS.sec==='cubre'?'on':''}">Si falta un chofer</button>
-    <button data-s="buscar" class="${adS.sec==='buscar'?'on':''}">¿Quién lleva...?</button></div>`;
+    <button data-s="plan" class="${adS.sec==='plan'?'on':''}">1. Qué hace cada chofer</button>
+    <button data-s="armar" class="${adS.sec==='armar'?'on':''}">2. Repartir una lista</button>
+    <button data-s="cubre" class="${adS.sec==='cubre'?'on':''}">3. Si falta un chofer</button>
+    <button data-s="buscar" class="${adS.sec==='buscar'?'on':''}">4. Buscar cliente o zona</button></div>`;
+  const HELP = {
+    plan:'Elegí el día arriba. Cada tarjeta es un chofer: qué camión usa, adónde fue las últimas veces y qué zonas repite. Lo más confiable es “Últimas veces”.',
+    armar:'Elegí el día, pegá los clientes o localidades que hay que entregar (uno por línea) y tocá “Sugerir choferes”. Te dice quién los lleva normalmente.',
+    cubre:'Elegí el día y el chofer que falta. Te muestra quién puede tomar cada zona y si le queda demasiada carga.',
+    buscar:'Escribí el nombre de un cliente o una localidad y te dice qué chofer lo lleva y qué día.'
+  };
+  const help = `<p class="ad-help">${HELP[adS.sec]}</p>`;
   let body = '';
   if(adS.sec === 'plan'){
     const tot = P.reduce((a,x) => a + x.prom, 0);
-    body = `<div class="ad-bar"><span>${DIAS[adS.day]}: ${P.length} choferes, unas ${Math.round(tot/P.length)} paradas por reparto en promedio</span>
-      <button class="ad-ghost" id="adExpand">${adS.open ? 'Ocultar todos los clientes' : 'Ver todos los clientes'}</button></div>
+    body = `<div class="ad-bar"><span>${DIAS[adS.day]}: salen ${P.length} choferes, con unas ${Math.round(tot/P.length)} paradas cada uno</span>
+      <button class="ad-ghost" id="adExpand">${adS.open ? 'Ocultar clientes habituales' : 'Mostrar clientes habituales de todos'}</button></div>
       <div class="ad-grid">${P.map((x,i) => {
         const route = x.locs.map((l,j) => `<li><span class="ad-n">${j+1}</span><span class="ad-loc">${adEsc(l[0])}</span><span class="ad-pct">${adPc(l[1])}</span><span class="ad-meter"><i style="width:${Math.round(l[1]*100)}%"></i></span></li>`).join('') || '<li style="grid-template-columns:1fr;color:var(--text-muted);font-size:13px;">Sin zona repetida este día</li>';
         const cl = x.hab.length ? `<button class="ad-toggle" data-i="${i}">${adS.open ? 'Ocultar' : 'Ver'} clientes habituales (${x.hab.length})</button>
           <ol class="ad-cl" id="adcl${i}" ${adS.open ? '' : 'hidden'}>${x.hab.map((h,j) => `<li><span class="k">${j+1}.</span><span>${adEsc(h[0])}<small>${adEsc(h[1])} · ${h[2]} veces, ${adPc(h[3])} de los repartos</small></span></li>`).join('')}</ol>` : '<div class="ad-meta">Sin clientes que se repitan lo suficiente.</div>';
-        const rec = x.rec && x.rec.length ? `<div class="ad-rec"><b>Últimas veces</b>${x.rec.map(r => `<div><span>${r[0]}</span> ${adEsc(r[1])} <em>(${r[2]} paradas)</em></div>`).join('')}</div>` : '';
-        return `<article class="ad-card"><div class="ad-head"><div><div class="ad-name">${adEsc(x.c)}</div><div class="ad-meta">${x.nh} repartos este día · ${x.prom} paradas</div></div><span class="ad-plate">${adEsc(x.p || 's/patente')}</span></div>${rec}<ol class="ad-route">${route}</ol>${cl}</article>`;
+        const rec = x.rec && x.rec.length ? `<div class="ad-rec"><b>Últimas veces que hizo este día</b>${x.rec.map(r => `<div><span>${r[0]}</span> ${adEsc(r[1])} <em>(${r[2]} paradas)</em></div>`).join('')}</div>` : '';
+        return `<article class="ad-card"><div class="ad-head"><div><div class="ad-name">${adEsc(x.c)}</div><div class="ad-meta">Hizo este día ${x.nh} veces · unas ${Math.round(x.prom)} paradas por reparto</div></div><span class="ad-plate">Camión ${adEsc(x.p || 's/patente')}</span></div>${rec}<div class="ad-sub">Zonas que repite, en el orden en que suele salir</div><ol class="ad-route">${route}</ol>${cl}</article>`;
       }).join('')}</div>
-      <p class="ad-meta" style="margin-top:12px;">Las localidades van en el orden en que suelen salir en la hoja de ruta. El porcentaje es en cuántos repartos de ese chofer ese día aparece la localidad. Datos hasta el ${PLAN_DIA.hasta}, desde el ${PLAN_DIA.desde}; cuentan más los repartos más nuevos. Mirá primero “Últimas veces”.</p>`;
+      <p class="ad-meta" style="margin-top:12px;">Las localidades van en el orden en que suelen salir en la hoja de ruta. El porcentaje dice en cuántos de sus repartos de ese día apareció la zona (80% = casi siempre). Datos del ${PLAN_DIA.desde} al ${PLAN_DIA.hasta}; cuentan más los repartos más nuevos.</p>`;
   } else if(adS.sec === 'armar'){
     body = `<div class="ad-panel"><label for="adPaste"><b>Pegá los clientes o localidades que hay que repartir</b>, uno por línea. Propone qué chofer los lleva el día elegido arriba.</label>
       <textarea id="adPaste" placeholder="Ejemplo:&#10;Q Dorada Retail&#10;Moreno&#10;Berazategui">${adEsc(adS.text)}</textarea>
@@ -1753,7 +1763,7 @@ function renderArmarDia(main){
     body = `<div class="ad-panel"><label for="adQ"><b>¿Quién lleva...?</b> Escribí un cliente o una localidad.</label>
       <input type="search" id="adQ" value="${adEsc(adS.q)}" placeholder="Ej: Berazategui, Q Dorada, Moreno" autocomplete="off"></div><div id="adQres"></div>`;
   }
-  main.innerHTML = `<div class="content-head"><h1 class="display">Armar el día</h1><div class="sub">Quién suele ir a cada zona. Datos hasta el 10/11/2026</div></div>${adS.sec==='buscar' ? '' : '<div class="ad-days">' + days + '</div>'}${sec}${body}`;
+  main.innerHTML = `<div class="content-head"><h1 class="display">Armar el día</h1><div class="sub">Quién suele ir a cada zona · datos al ${PLAN_DIA.hasta}</div></div>${adS.sec==='buscar' ? '' : '<div class="ad-days">' + days + '</div>'}${sec}${help}${body}`;
 
   main.querySelectorAll('.ad-day').forEach(b => b.onclick = () => { adS.day = +b.dataset.d; renderArmarDia(main); if(adS.sec === 'armar' && adS.text.trim()) adRunArmar(main); if(adS.sec === 'cubre') adRunCubre(main); });
   main.querySelectorAll('.ad-sec button').forEach(b => b.onclick = () => { adS.sec = b.dataset.s; renderArmarDia(main); if(adS.sec === 'armar' && adS.text.trim()) adRunArmar(main); if(adS.sec === 'buscar') adRunBuscar(); if(adS.sec === 'cubre') adRunCubre(main); });
@@ -1769,7 +1779,7 @@ function adRunArmar(main){
   const res = main.querySelector('#adRes'); if(!res) return;
   const P = PLAN_DIA.plan[adS.day], DR = PLAN_DIA.drivers, DIAS = PLAN_DIA.dias;
   const items = adS.text.split(/\n+/).map(s => s.trim()).filter(Boolean).map(adParseLine);
-  if(!items.length){ res.innerHTML = '<div class="empty-state">Pegá la lista y tocá “Sugerir choferes”.</div>'; return; }
+  if(!items.length){ res.innerHTML = '<div class="empty-state">Pegá la lista arriba y tocá “Sugerir choferes”.</div>'; return; }
   const {out, none} = adMatch(items, adS.day);
   let html = `<div class="ad-bar"><span>${DIAS[adS.day]}: ${items.length - none.length} de ${items.length} con sugerencia</span><button class="ad-ghost" id="adCopy">Copiar resultado</button></div><div class="ad-grid">`;
   out.forEach((arr,d) => { if(!arr.length) return;
