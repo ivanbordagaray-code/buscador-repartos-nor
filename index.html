@@ -904,12 +904,32 @@ function updateDirProblemBadge(){
   }
 }
 
+// Solo se aceptan resultados de la provincia de Buenos Aires o CABA (NOR no reparte fuera de ahí).
+// La caja (viewbox) limita la búsqueda y además se revisa la provincia de cada resultado,
+// porque la caja toca un poco de Córdoba, Santa Fe y La Pampa.
+const BA_VIEWBOX = '-63.45,-33.2,-56.6,-41.1';
+function esBuenosAires(r){
+  const st = ((r.address && (r.address.state || r.address.city)) || r.display_name || '');
+  return /buenos aires/i.test(st);
+}
+const DEPOSITO_NOR = {lat: -34.7016, lon: -58.3629}; // Camino Gral. Belgrano 2299, Lanús Este
+const KM_LEJOS = 150; // más lejos que esto desde el depósito se marca para revisar
+function kmDesdeDeposito(p){
+  const toR = x => x * Math.PI / 180, dLat = toR(p.lat - DEPOSITO_NOR.lat), dLon = toR(p.lon - DEPOSITO_NOR.lon);
+  const h = Math.sin(dLat/2)**2 + Math.cos(toR(p.lat)) * Math.cos(toR(DEPOSITO_NOR.lat)) * Math.sin(dLon/2)**2;
+  return 2 * 6371 * Math.asin(Math.sqrt(h));
+}
 async function nominatimSearch(query){
   try{
-    const url = `https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=ar&q=${encodeURIComponent(query)}`;
+    const url = `https://nominatim.openstreetmap.org/search?format=json&limit=8&addressdetails=1&countrycodes=ar&viewbox=${BA_VIEWBOX}&bounded=1&q=${encodeURIComponent(query)}`;
     const res = await fetch(url, {headers:{'Accept-Language':'es'}});
     const data = await res.json();
-    if(data && data[0]) return {lat: parseFloat(data[0].lat), lon: parseFloat(data[0].lon)};
+    // Si hay varias coincidencias (ej. "San Martín 500"), se queda con la más cercana al depósito
+    const cands = (data || []).filter(esBuenosAires).map(r => {
+      const pt = {lat: parseFloat(r.lat), lon: parseFloat(r.lon)};
+      return {...pt, km: kmDesdeDeposito(pt)};
+    });
+    if(cands.length){ cands.sort((a,b) => a.km - b.km); return cands[0]; }
   }catch(e){ /* intento fallido, se prueba el siguiente nivel */ }
   return null;
 }
@@ -921,14 +941,15 @@ async function geocodeAddr(direccionOriginal, cliente){
 
   // Nivel 1: dirección completa
   let point = await nominatimSearch(direccion);
-  if(point){ geocodeCache[direccion] = {...point, approx:false}; return geocodeCache[direccion]; }
+  if(point && point.km <= KM_LEJOS){ geocodeCache[direccion] = {...point, approx:false}; return geocodeCache[direccion]; }
+  const lejos = point; // quedó en Buenos Aires pero muy lejos: se prueban los otros niveles antes de aceptarlo
   await sleep(1000);
 
   // Nivel 2: calle sin altura (por si el número de puerta no existe en el mapa de calles)
   const sinAltura = direccion.replace(/\d+/g, '').replace(/,\s*,/g,',').trim();
   if(sinAltura && sinAltura !== direccion){
     point = await nominatimSearch(sinAltura);
-    if(point){
+    if(point && point.km <= KM_LEJOS){
       geocodeCache[direccion] = {...point, approx:true};
       registrarProblema(direccionOriginal, cliente, 'aproximada');
       return geocodeCache[direccion];
@@ -941,13 +962,18 @@ async function geocodeAddr(direccionOriginal, cliente){
   const localidad = partes.length > 1 ? partes[partes.length - 2] : null;
   if(localidad){
     point = await nominatimSearch(localidad + ', Argentina');
-    if(point){
+    if(point && point.km <= KM_LEJOS){
       geocodeCache[direccion] = {...point, approx:true, soloLocalidad:true};
       registrarProblema(direccionOriginal, cliente, 'solo_localidad');
       return geocodeCache[direccion];
     }
   }
 
+  if(lejos){
+    geocodeCache[direccion] = {...lejos, approx:true};
+    registrarProblema(direccionOriginal, cliente, 'lejos');
+    return geocodeCache[direccion];
+  }
   geocodeCache[direccion] = null;
   registrarProblema(direccionOriginal, cliente, 'no_encontrada');
   return null;
@@ -1434,6 +1460,7 @@ function renderDireccionesProblema(main){
     'no_encontrada': 'No encontrada',
     'aproximada': 'Aproximada (sin altura)',
     'solo_localidad': 'Solo localidad',
+    'lejos': 'Muy lejos del depósito (+150 km)',
   };
   const incompletos = nombresIncompletos();
   main.innerHTML = `
