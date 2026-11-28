@@ -2206,7 +2206,11 @@ async function opDibujarMapa(R){
   const el = document.getElementById('opMap'); if(!el || el._leafletMap) return;
   const st = document.getElementById('opMapStatus');
   const map = L.map('opMap'); el._leafletMap = map;
-  const encuadrar = b => { map.invalidateSize(); map.fitBounds(b, {padding: [30, 30]}); };
+  // Sin animación: si la pestaña está en segundo plano, la animación de zoom puede quedar trabada en el zoom máximo
+  let ultimo = null;
+  const encuadrar = b => { ultimo = b; map.invalidateSize({animate: false}); map.fitBounds(b, {padding: [30, 30], animate: false}); };
+  if(window.ResizeObserver){ new ResizeObserver(() => { if(ultimo && el.offsetWidth) encuadrar(ultimo); }).observe(el); }
+  document.addEventListener('visibilitychange', () => { if(!document.hidden && ultimo && document.body.contains(el)) encuadrar(ultimo); });
   L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {attribution: '© OpenStreetMap', maxZoom: 19}).addTo(map);
   const seqA = [0, ...R.actual], seqO = [0, ...R.opt];
   if(R.volver){ seqA.push(0); seqO.push(0); }
@@ -2224,7 +2228,7 @@ async function opDibujarMapa(R){
   const lo = L.polyline(go || seqO.map(i => [P(i).lat, P(i).lon]), {color: '#000', weight: 5, opacity: 0.7}).addTo(map);
   L.polyline(ga || seqA.map(i => [P(i).lat, P(i).lon]), {color: '#D93025', weight: 3, opacity: 0.9, dashArray: '6,8'}).addTo(map);
   encuadrar(lo.getBounds());
-  st.textContent = (ga && go) ? 'Rojo punteado: como figura en la hoja de ruta. Negro: orden sugerido. Los números son el orden sugerido.' : 'No se pudo trazar por calle: se muestran líneas rectas.';
+  st.textContent = (ga && go) ? `Rojo punteado: ${R.origen === 'maps' ? 'como venía en el link de Maps' : (R.origen === 'lista' ? 'en el orden de la lista' : 'como figura en la hoja de ruta')}. Negro: orden sugerido. Los números son el orden sugerido.` : 'No se pudo trazar por calle: se muestran líneas rectas.';
 }
 
 function renderOptimizar(main){
