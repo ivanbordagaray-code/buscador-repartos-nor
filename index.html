@@ -928,8 +928,16 @@ async function nominatimSearch(query, soloLocalidad){
     // soloLocalidad: busca solo pueblos/ciudades/barrios, para que "San Vicente" no caiga en una calle San Vicente
     const tipo = soloLocalidad ? '&featureType=settlement' : '';
     const url = `https://nominatim.openstreetmap.org/search?format=json&limit=8&addressdetails=1&countrycodes=ar&viewbox=${BA_VIEWBOX}&bounded=1${tipo}&q=${encodeURIComponent(query)}`;
-    const res = await fetch(url, {headers:{'Accept-Language':'es'}});
-    const data = await res.json();
+    // Si el servicio de mapas está saturado (429/503) o falla la red, se reintenta hasta 3 veces
+    let data = null;
+    for(let intento = 0; intento < 3 && data === null; intento++){
+      try{
+        const res = await fetch(url, {headers:{'Accept-Language':'es'}});
+        if(res.ok) data = await res.json();
+        else if(res.status !== 429 && res.status !== 503) data = [];
+      }catch(e){ /* red: se reintenta */ }
+      if(data === null) await new Promise(r => setTimeout(r, 2500 * (intento + 1)));
+    }
     const cands = (data || []).filter(esBuenosAires).map(r => {
       const pt = {lat: parseFloat(r.lat), lon: parseFloat(r.lon)};
       return {...pt, km: kmDesdeDeposito(pt)};
