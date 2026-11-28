@@ -919,24 +919,33 @@ function kmDesdeDeposito(p){
   const h = Math.sin(dLat/2)**2 + Math.cos(toR(p.lat)) * Math.cos(toR(DEPOSITO_NOR.lat)) * Math.sin(dLon/2)**2;
   return 2 * 6371 * Math.asin(Math.sqrt(h));
 }
-async function nominatimSearch(query){
+async function nominatimSearch(query, soloLocalidad){
   try{
-    const url = `https://nominatim.openstreetmap.org/search?format=json&limit=8&addressdetails=1&countrycodes=ar&viewbox=${BA_VIEWBOX}&bounded=1&q=${encodeURIComponent(query)}`;
+    // soloLocalidad: busca solo pueblos/ciudades/barrios, para que "San Vicente" no caiga en una calle San Vicente
+    const tipo = soloLocalidad ? '&featureType=settlement' : '';
+    const url = `https://nominatim.openstreetmap.org/search?format=json&limit=8&addressdetails=1&countrycodes=ar&viewbox=${BA_VIEWBOX}&bounded=1${tipo}&q=${encodeURIComponent(query)}`;
     const res = await fetch(url, {headers:{'Accept-Language':'es'}});
     const data = await res.json();
-    // Si hay varias coincidencias (ej. "San Martín 500"), se queda con la más cercana al depósito
     const cands = (data || []).filter(esBuenosAires).map(r => {
       const pt = {lat: parseFloat(r.lat), lon: parseFloat(r.lon)};
       return {...pt, km: kmDesdeDeposito(pt)};
     });
-    if(cands.length){ cands.sort((a,b) => a.km - b.km); return cands[0]; }
+    if(!cands.length) return null;
+    // Se respeta el orden de Nominatim (mejor coincidencia primero); solo si esa queda muy lejos
+    // se prueba la coincidencia más cercana al depósito (ej. "San Martín 500" sin localidad).
+    if(cands[0].km <= KM_LEJOS) return cands[0];
+    return cands.slice().sort((a,b) => a.km - b.km)[0];
   }catch(e){ /* intento fallido, se prueba el siguiente nivel */ }
   return null;
 }
 
+// Nombres de localidad como figuran en las hojas de ruta -> como los conoce el mapa
+const ALIAS_LOCALIDAD = [[/\bCORONEL BRANDSEN\b/gi, 'BRANDSEN'], [/\bCNEL\.? BRANDSEN\b/gi, 'BRANDSEN']];
+function aliasLocalidades(d){ return ALIAS_LOCALIDAD.reduce((t, [re, v]) => t.replace(re, v), d); }
+
 async function geocodeAddr(direccionOriginal, cliente){
   const base = direccionCorrections[direccionOriginal] || direccionOriginal;
-  const direccion = base.replace(/\s*\/\s*/g,', ') + (base.includes('Argentina') ? '' : ', Argentina');
+  const direccion = aliasLocalidades(base.replace(/\s*\/\s*/g,', ')) + (base.includes('Argentina') ? '' : ', Argentina');
   if(geocodeCache[direccion] !== undefined) return geocodeCache[direccion];
 
   // Nivel 1: dirección completa
@@ -961,7 +970,7 @@ async function geocodeAddr(direccionOriginal, cliente){
   const partes = direccion.split(',').map(s => s.trim()).filter(Boolean);
   const localidad = partes.length > 1 ? partes[partes.length - 2] : null;
   if(localidad){
-    point = await nominatimSearch(localidad + ', Argentina');
+    point = await nominatimSearch(localidad + ', Buenos Aires, Argentina', true);
     if(point && point.km <= KM_LEJOS){
       geocodeCache[direccion] = {...point, approx:true, soloLocalidad:true};
       registrarProblema(direccionOriginal, cliente, 'solo_localidad');
