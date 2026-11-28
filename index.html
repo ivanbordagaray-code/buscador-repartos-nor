@@ -489,6 +489,7 @@
   .op-form select{width:100%;font:15px 'Inter',sans-serif;color:var(--text);background:var(--panel-2);border:1px solid var(--border);border-radius:8px;padding:10px;margin-top:6px;}
   .op-params{display:flex;gap:12px;flex-wrap:wrap;align-items:flex-end;}
   .op-params label{flex:0 1 160px;font-size:13px;color:var(--text-muted);}
+  .op-params select{width:100%;font:15px 'Inter',sans-serif;color:var(--text);background:var(--panel-2);border:1px solid var(--border);border-radius:8px;padding:10px;margin-top:8px;}
   .op-params label.op-chk{flex:0 0 auto;display:flex;align-items:center;gap:8px;color:var(--text);padding-bottom:12px;}
   .op-params label.op-chk input{width:18px;height:18px;margin:0;}
   .op-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;margin:14px 0 8px;}
@@ -1928,7 +1929,14 @@ document.getElementById('clearDriver').addEventListener('click', () => {
 });
 
 // ---------- Optimizar ruta (km por entrega, orden sugerido sin cruces) ----------
-const opS = { modo: 'hoja', chofer: '', reparto: '', texto: '', precioKm: 1500, dias: 22, volver: true, running: false, res: null };
+const opS = { modo: 'hoja', chofer: '', reparto: '', texto: '', links: '', camion: 'mb1218', consumo: 24, precioLitro: 2300, dias: 22, volver: true, running: false, res: null };
+// Consumos de base aproximados para reparto urbano con caja refrigerada (litros cada 100 km). Se pueden cambiar en pantalla.
+const OP_CAMIONES = [
+  {id: 'mb710',  nombre: 'Mercedes 710',      consumo: 16.5},
+  {id: 'ford8',  nombre: 'Ford 8 palets',     consumo: 20},
+  {id: 'mb1218', nombre: 'Mercedes 1218',     consumo: 24},
+  {id: 'ford11', nombre: 'Ford 11 palets',    consumo: 27.5}
+];
 const opEsc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const opFmt = (n, d=0) => Number(n).toLocaleString('es-AR', {minimumFractionDigits:d, maximumFractionDigits:d});
 
@@ -2063,6 +2071,46 @@ function opMapsLinks(pts, orden, volver){
   return links;
 }
 
+// Lee links de Google Maps con un recorrido (uno o varios tramos, uno por línea).
+// Formatos: .../maps/dir/Lugar1/Lugar2/.../@lat,lng,zoom/data=...  y  ...?api=1&origin=..&waypoints=..&destination=..
+function opParseMapsLinks(txt){
+  const paradas = [], errores = [];
+  const esCoord = t => /^\s*-?\d{1,3}\.\d+\s*,\s*-?\d{1,3}\.\d+\s*$/.test(t);
+  txt.split(/\s+/).map(x => x.trim()).filter(Boolean).forEach(u => {
+    if(/maps\.app\.goo\.gl|goo\.gl\/maps/i.test(u)){ errores.push('corto'); return; }
+    let url; try{ url = new URL(u); }catch(e){ return; }
+    if(!/google\./i.test(url.hostname)) return;
+    let textos = [];
+    if(url.searchParams.get('origin') || url.searchParams.get('destination')){
+      const w = (url.searchParams.get('waypoints') || '').split('|').filter(Boolean);
+      textos = [url.searchParams.get('origin'), ...w, url.searchParams.get('destination')].filter(Boolean);
+    } else {
+      const i = url.pathname.indexOf('/dir/');
+      if(i < 0){ errores.push('sin_ruta'); return; }
+      for(const seg of url.pathname.slice(i + 5).split('/')){
+        if(seg.startsWith('@') || seg.startsWith('data=') || seg.startsWith('am=')) break;
+        const t = decodeURIComponent(seg.replace(/\+/g, ' ')).trim();
+        if(t) textos.push(t);
+      }
+    }
+    // Coordenadas exactas que Google guarda en data= para cada lugar con nombre (en orden)
+    const coords = [...decodeURIComponent(u).matchAll(/!1d(-?\d+\.\d+)!2d(-?\d+\.\d+)/g)].map(m => ({lon: parseFloat(m[1]), lat: parseFloat(m[2])}));
+    const conNombre = textos.filter(t => !esCoord(t)).length;
+    let k = 0;
+    textos.forEach(t => {
+      if(esCoord(t)){
+        const [lat, lon] = t.split(',').map(Number);
+        paradas.push({cliente: `Punto ${lat.toFixed(4)}, ${lon.toFixed(4)}`, direccion: t, lat, lon});
+      } else {
+        const c = coords.length === conNombre ? coords[k] : null; k++;
+        const partes = t.split(',').map(x => x.trim());
+        paradas.push({cliente: partes[0], direccion: t, ...(c || {})});
+      }
+    });
+  });
+  return {paradas, errores};
+}
+
 async function opAnalizar(){
   let paradas = [], titulo = '';
   if(opS.modo === 'hoja'){
@@ -2070,6 +2118,12 @@ async function opAnalizar(){
     if(!r){ showToast('Elegí un chofer y un reparto', 'error'); return; }
     paradas = r.paradas.map(p => ({cliente: p.cliente, direccion: displayAddressFor(p.cliente, p.direccion)}));
     titulo = `${r.chofer} · ${r.fecha} · Rto ${r.nro}`;
+  } else if(opS.modo === 'maps'){
+    const r = opParseMapsLinks(opS.links);
+    if(r.errores.includes('corto') && !r.paradas.length){ showToast('Ese es un link corto (maps.app.goo.gl): abrilo y copiá el link largo de la barra de direcciones', 'error'); return; }
+    if(r.errores.includes('corto')) showToast('Algún link era corto y no se pudo leer: abrilo y copiá el link largo', 'error');
+    paradas = r.paradas;
+    titulo = 'Recorrido de Google Maps';
   } else {
     paradas = opParsePegado(opS.texto);
     titulo = 'Lista pegada';
@@ -2088,8 +2142,10 @@ async function opAnalizar(){
   for(let i = 0; i < lista.length; i++){
     if(st) st.textContent = `Ubicando direcciones en el mapa... (${i+1}/${lista.length}). Tarda ~1 segundo por dirección nueva.`;
     const t0 = Date.now();
-    const p = await geocodeAddr(lista[i].direccion, lista[i].cliente);
+    const p = (lista[i].lat != null) ? {lat: lista[i].lat, lon: lista[i].lon, approx: false} : await geocodeAddr(lista[i].direccion, lista[i].cliente);
     if(Date.now() - t0 > 80) await sleep(1000);
+    // En un link de Maps el depósito suele ser la primera o la última parada: no se cuenta como entrega
+    if(i > 0 && p && opS.modo === 'maps' && kmDesdeDeposito(p) < 0.4) continue;
     if(p) pts.push({...p, cliente: lista[i].cliente, direccion: lista[i].direccion, hoja: i});
     else if(i === 0){ opS.running = false; showToast('No pude ubicar el depósito', 'error'); renderAll(); return; }
     else perdidas.push(lista[i]);
@@ -2103,7 +2159,7 @@ async function opAnalizar(){
   const opt = opOptimizar(M, actual, opS.volver);
   const kmA = opCosto(M, actual, opS.volver), kmO = opCosto(M, opt, opS.volver);
   opS.res = {
-    titulo, pts, actual, opt, calles, perdidas, volver: opS.volver,
+    titulo, pts, actual, opt, calles, perdidas, volver: opS.volver, origen: opS.modo === 'hoja' ? 'hoja' : (opS.modo === 'maps' ? 'maps' : 'lista'),
     kmA, kmO, crA: opCruces(pts, actual, opS.volver), crO: opCruces(pts, opt, opS.volver),
     aprox: pts.filter(p => p.approx).length
   };
@@ -2115,22 +2171,26 @@ function opResultadoHTML(R){
   const n = R.pts.length - 1;
   const ahorroKm = Math.max(0, R.kmA - R.kmO);
   const pct = R.kmA > 0 ? ahorroKm / R.kmA * 100 : 0;
-  const plataMes = ahorroKm * opS.dias * opS.precioKm;
+  const lt = km => km * opS.consumo / 100;
+  const gasoil = km => lt(km) * opS.precioLitro;
+  const ltDia = lt(ahorroKm), plataDia = gasoil(ahorroKm), plataMes = plataDia * opS.dias;
+  const camion = (OP_CAMIONES.find(c => c.id === opS.camion) || {nombre: 'Camión'}).nombre;
+  const etq = {hoja: 'Según hoja de ruta', maps: 'Según el link de Maps', lista: 'Orden de la lista'}[R.origen || 'hoja'];
   const fila = (i, k, otra) => {
     const p = R.pts[i];
-    return `<li><span class="ad-n">${k+1}</span><span><b>${opEsc(p.cliente)}</b><small>${opEsc(p.direccion)}${p.approx ? ' · <i>ubicación aproximada</i>' : ''}${otra ? ` · en la hoja iba ${otra}°` : ''}</small></span></li>`;
+    return `<li><span class="ad-n">${k+1}</span><span><b>${opEsc(p.cliente)}</b><small>${opEsc(p.direccion)}${p.approx ? ' · <i>ubicación aproximada</i>' : ''}${otra ? ` · antes iba ${otra}°` : ''}</small></span></li>`;
   };
   const posHoja = {}; R.actual.forEach((i, k) => posHoja[i] = k + 1);
   const links = opMapsLinks(R.pts, R.opt, R.volver);
   return `
     <div class="op-kpis">
-      <div class="op-kpi"><div class="l">Según hoja de ruta</div><div class="v">${opFmt(R.kmA,1)} km</div><div class="s">${opFmt(R.kmA/n,1)} km por entrega · ${R.crA} cruce${R.crA===1?'':'s'}</div></div>
-      <div class="op-kpi on"><div class="l">Orden sugerido</div><div class="v">${opFmt(R.kmO,1)} km</div><div class="s">${opFmt(R.kmO/n,1)} km por entrega · ${R.crO} cruce${R.crO===1?'':'s'}</div></div>
-      <div class="op-kpi"><div class="l">Ahorro</div><div class="v">${opFmt(ahorroKm,1)} km/día</div><div class="s">${opFmt(pct,0)}% menos · ≈ $${opFmt(plataMes)} por mes</div></div>
+      <div class="op-kpi"><div class="l">${etq}</div><div class="v">${opFmt(R.kmA,1)} km</div><div class="s">${opFmt(R.kmA/n,1)} km por entrega · ${R.crA} cruce${R.crA===1?'':'s'}<br>${opFmt(lt(R.kmA),1)} L de gasoil · $${opFmt(gasoil(R.kmA))}</div></div>
+      <div class="op-kpi on"><div class="l">Orden sugerido</div><div class="v">${opFmt(R.kmO,1)} km</div><div class="s">${opFmt(R.kmO/n,1)} km por entrega · ${R.crO} cruce${R.crO===1?'':'s'}<br>${opFmt(lt(R.kmO),1)} L de gasoil · $${opFmt(gasoil(R.kmO))}</div></div>
+      <div class="op-kpi"><div class="l">Ahorro de gasoil</div><div class="v">$${opFmt(plataMes)}/mes</div><div class="s">${opFmt(ahorroKm,1)} km y ${opFmt(ltDia,1)} L por día (${opFmt(pct,0)}% menos)<br>$${opFmt(plataDia)} por día</div></div>
     </div>
-    <p class="ad-meta">${opEsc(R.titulo)} · ${n} paradas ubicadas${R.volver ? ', con vuelta al depósito' : ', sin contar la vuelta'}. ${R.calles ? 'Km medidos por calle (OSRM).' : 'No se pudo medir por calle: km estimados en línea recta × 1,35.'} El ahorro por mes es ${opFmt(ahorroKm,1)} km × ${opS.dias} días × $${opFmt(opS.precioKm)}/km. Los cruces se cuentan sobre el mapa en línea recta.${R.aprox ? ` ${R.aprox} dirección(es) ubicadas de forma aproximada: revisalas en “Direcciones a revisar”.` : ''}</p>
+    <p class="ad-meta">${opEsc(R.titulo)} · ${n} paradas ubicadas${R.volver ? ', con vuelta al depósito' : ', sin contar la vuelta'}. ${R.calles ? 'Km medidos por calle (OSRM).' : 'No se pudo medir por calle: km estimados en línea recta × 1,35.'} Gasoil: ${camion}, ${opFmt(opS.consumo,1)} L cada 100 km, a $${opFmt(opS.precioLitro)} el litro, ${opS.dias} días por mes (consumo estimado: cambialo por el real de cada camión). Los cruces se cuentan sobre el mapa en línea recta.${R.aprox ? ` ${R.aprox} dirección(es) ubicadas de forma aproximada: revisalas en “Direcciones a revisar”.` : ''}</p>
     ${R.perdidas.length ? `<div class="ad-load w">No pude ubicar ${R.perdidas.length} parada(s), quedaron afuera de la cuenta: ${R.perdidas.map(p => opEsc(p.cliente)).join(', ')}</div>` : ''}
-    <div class="op-legend"><span><i class="a"></i>Hoja de ruta</span><span><i class="o"></i>Orden sugerido</span></div>
+    <div class="op-legend"><span><i class="a"></i>${R.origen === 'maps' ? 'Link de Maps' : (R.origen === 'lista' ? 'Orden de la lista' : 'Hoja de ruta')}</span><span><i class="o"></i>Orden sugerido</span></div>
     <div class="embed-map-wrap" style="display:block;"><div class="embed-map-canvas" id="opMap" style="height:420px;"></div><div class="embed-map-status" id="opMapStatus">Cargando mapa...</div></div>
     <div class="ad-row" style="margin:12px 0;">
       ${links.map((u, i) => `<a class="ad-primary" style="text-decoration:none;" href="${opEsc(u)}" target="_blank" rel="noopener">🗺 Abrir en Google Maps${links.length > 1 ? ` (tramo ${i+1} de ${links.length})` : ''}</a>`).join('')}
@@ -2138,7 +2198,7 @@ function opResultadoHTML(R){
     </div>
     <div class="op-cols">
       <div class="ad-panel"><div class="ad-sub">Orden sugerido</div><ol class="op-list">${R.opt.map((i,k) => fila(i, k, posHoja[i] !== k + 1 ? posHoja[i] : null)).join('')}</ol></div>
-      <div class="ad-panel"><div class="ad-sub">Orden de la hoja de ruta</div><ol class="op-list">${R.actual.map((i,k) => fila(i, k)).join('')}</ol></div>
+      <div class="ad-panel"><div class="ad-sub">${R.origen === 'maps' ? 'Orden del link de Maps' : (R.origen === 'lista' ? 'Orden de la lista' : 'Orden de la hoja de ruta')}</div><ol class="op-list">${R.actual.map((i,k) => fila(i, k)).join('')}</ol></div>
     </div>`;
 }
 
@@ -2170,7 +2230,10 @@ async function opDibujarMapa(R){
 function renderOptimizar(main){
   const reps = OP_REPARTOS.filter(r => r.chofer === opS.chofer);
   if(opS.chofer && !reps.some(r => r.key === opS.reparto)) opS.reparto = reps.length ? reps[0].key : '';
-  const fuente = opS.modo === 'hoja' ? `
+  const fuente = opS.modo === 'maps' ? `
+      <label><b>Pegá el link de Google Maps del recorrido</b> (si son varios tramos, un link por línea, en orden). Tiene que ser el link largo que empieza con <code>https://www.google.com/maps/dir/</code>: si te pasaron uno corto (<code>maps.app.goo.gl</code>), abrilo y copiá el de la barra de direcciones.
+        <textarea id="opLinks" placeholder="https://www.google.com/maps/dir/...">${opEsc(opS.links)}</textarea></label>`
+    : opS.modo === 'hoja' ? `
       <label><b>Chofer</b>
         <select id="opChofer"><option value="">Elegí un chofer...</option>${OP_CHOFERES.map(c => `<option ${c === opS.chofer ? 'selected' : ''}>${opEsc(c)}</option>`).join('')}</select></label>
       <label><b>Reparto</b>
@@ -2180,14 +2243,17 @@ function renderOptimizar(main){
   main.innerHTML = `
     <div class="content-head"><h1 class="display">Optimizar ruta</h1>
       <div class="sub">Mide los km por entrega de un reparto y sugiere un orden sin tramos cruzados, saliendo del depósito.</div></div>
-    <p class="ad-help">Elegí un reparto real de las hojas de ruta (o pegá una lista) y tocá “Analizar”. Compara los km del orden de la hoja contra el orden sugerido y te dice cuánto se ahorraría por mes.</p>
+    <p class="ad-help">Elegí un reparto de las hojas de ruta, pegá el link de un recorrido de Google Maps o una lista, y tocá “Analizar”. Compara los km del orden original contra el orden sugerido y te dice cuánto gasoil se ahorraría por día y por mes.</p>
     <div class="ad-sec">
       <button data-m="hoja" class="${opS.modo === 'hoja' ? 'on' : ''}">Reparto de la hoja de ruta</button>
+      <button data-m="maps" class="${opS.modo === 'maps' ? 'on' : ''}">Link de Google Maps</button>
       <button data-m="pegar" class="${opS.modo === 'pegar' ? 'on' : ''}">Pegar una lista</button></div>
     <div class="ad-panel op-form">
       ${fuente}
       <div class="op-params">
-        <label>$ por km<input id="opPrecio" type="number" min="0" step="50" value="${opS.precioKm}"></label>
+        <label>Camión<select id="opCamion">${OP_CAMIONES.map(c => `<option value="${c.id}" ${c.id === opS.camion ? 'selected' : ''}>${opEsc(c.nombre)}</option>`).join('')}</select></label>
+        <label>Litros cada 100 km<input id="opConsumo" type="number" min="1" step="0.5" value="${opS.consumo}"></label>
+        <label>$ por litro de gasoil<input id="opPrecioLitro" type="number" min="0" step="10" value="${opS.precioLitro}"></label>
         <label>Días por mes<input id="opDias" type="number" min="1" max="31" value="${opS.dias}"></label>
         <label class="op-chk"><input id="opVolver" type="checkbox" ${opS.volver ? 'checked' : ''}> Vuelve al depósito</label>
       </div>
@@ -2201,7 +2267,11 @@ function renderOptimizar(main){
   const rp = document.getElementById('opReparto'); if(rp) rp.addEventListener('change', () => { opS.reparto = rp.value; });
   const tx = document.getElementById('opTexto'); if(tx) tx.addEventListener('input', () => { opS.texto = tx.value; });
   const num = (id, k) => { const e = document.getElementById(id); e.addEventListener('change', () => { const v = parseFloat(e.value); if(v >= 0){ opS[k] = v; if(opS.res) renderAll(); } }); };
-  num('opPrecio', 'precioKm'); num('opDias', 'dias');
+  num('opConsumo', 'consumo'); num('opPrecioLitro', 'precioLitro'); num('opDias', 'dias');
+  document.getElementById('opCamion').addEventListener('change', e => {
+    const c = OP_CAMIONES.find(x => x.id === e.target.value); opS.camion = c.id; opS.consumo = c.consumo; renderAll();
+  });
+  const lk = document.getElementById('opLinks'); if(lk) lk.addEventListener('input', () => { opS.links = lk.value; });
   document.getElementById('opVolver').addEventListener('change', e => { opS.volver = e.target.checked; });
   document.getElementById('opGo').addEventListener('click', () => { if(!opS.running) opAnalizar(); });
   if(opS.res){
