@@ -1929,7 +1929,7 @@ document.getElementById('clearDriver').addEventListener('click', () => {
 });
 
 // ---------- Optimizar ruta (km por entrega, orden sugerido sin cruces) ----------
-const opS = { modo: 'hoja', chofer: '', reparto: '', texto: '', links: '', camion: 'mb1218', consumo: 24, precioLitro: 2300, dias: 22, volver: true, running: false, res: null };
+const opS = { modo: 'hoja', chofer: '', reparto: '', texto: '', links: '', camion: 'mb1218', consumo: 24, precioLitro: 2300, dias: 22, volver: true, lejosACerca: true, running: false, res: null };
 // Consumos de base aproximados para reparto urbano con caja refrigerada (litros cada 100 km). Se pueden cambiar en pantalla.
 const OP_CAMIONES = [
   {id: 'mb710',  nombre: 'Mercedes 710',      consumo: 16.5},
@@ -1982,14 +1982,16 @@ function opCosto(M, orden, volver){
   return c;
 }
 
-function opMejorar(M, orden, volver){
+// fijos = true: la primera y la última parada no se mueven (se reordena solo lo del medio)
+function opMejorar(M, orden, volver, fijos){
   let best = orden.slice(), bestC = opCosto(M, best, volver), mejoro = true, vueltas = 0;
   const n = best.length;
+  const lo = (fijos && n > 2) ? 1 : 0, hi = (fijos && n > 2) ? n - 2 : n - 1;
   while(mejoro && vueltas < 60){
     mejoro = false; vueltas++;
     // 2-opt: dar vuelta un tramo (es lo que elimina los cruces)
-    for(let i = 0; i < n - 1; i++){
-      for(let j = i + 1; j < n; j++){
+    for(let i = lo; i < hi; i++){
+      for(let j = i + 1; j <= hi; j++){
         const cand = best.slice(0, i).concat(best.slice(i, j + 1).reverse(), best.slice(j + 1));
         const c = opCosto(M, cand, volver);
         if(c < bestC - 1e-9){ best = cand; bestC = c; mejoro = true; }
@@ -1997,9 +1999,10 @@ function opMejorar(M, orden, volver){
     }
     // Or-opt: mover 1 a 3 paradas seguidas a otro lugar de la ruta
     for(let len = 1; len <= 3; len++){
-      for(let i = 0; i + len <= n; i++){
+      for(let i = lo; i + len - 1 <= hi; i++){
         const seg = best.slice(i, i + len), resto = best.slice(0, i).concat(best.slice(i + len));
-        for(let k = 0; k <= resto.length; k++){
+        const kMax = resto.length - (n - 1 - hi);
+        for(let k = lo; k <= kMax; k++){
           if(k === i) continue;
           const cand = resto.slice(0, k).concat(seg, resto.slice(k));
           const c = opCosto(M, cand, volver);
@@ -2011,24 +2014,35 @@ function opMejorar(M, orden, volver){
   return best;
 }
 
-function opOptimizar(M, actual, volver){
-  const n = M.length - 1;
-  const arranques = [actual.slice()];
-  // Vecino más cercano desde el depósito
-  const libres = new Set(actual); let prev = 0; const nn = [];
+// Regla de NOR: se arranca por el cliente más lejano al depósito y se termina en el más cercano
+function opExtremos(M, paradas){
+  let lejos = paradas[0], cerca = paradas[0];
+  paradas.forEach(i => { if(M[0][i] > M[0][lejos]) lejos = i; if(M[0][i] < M[0][cerca]) cerca = i; });
+  return {lejos, cerca};
+}
+
+function opOptimizar(M, actual, volver, lejosACerca){
+  const n = actual.length;
+  const fijos = lejosACerca && n > 2;
+  let ext = null, medio = actual.slice();
+  if(fijos){ ext = opExtremos(M, actual); medio = actual.filter(i => i !== ext.lejos && i !== ext.cerca); }
+  const armar = m => fijos ? [ext.lejos, ...m, ext.cerca] : m;
+  const arranques = [armar(medio)];
+  // Vecino más cercano (desde el más lejano si la regla está activa, si no desde el depósito)
+  const libres = new Set(medio); let prev = fijos ? ext.lejos : 0; const nn = [];
   while(libres.size){
     let mejor = null;
     libres.forEach(i => { if(mejor === null || M[prev][i] < M[prev][mejor]) mejor = i; });
     nn.push(mejor); libres.delete(mejor); prev = mejor;
   }
-  arranques.push(nn);
-  for(let r = 0; r < 4 && n > 3; r++){
-    const a = actual.slice();
+  arranques.push(armar(nn));
+  for(let r = 0; r < 4 && medio.length > 3; r++){
+    const a = medio.slice();
     for(let i = a.length - 1; i > 0; i--){ const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
-    arranques.push(a);
+    arranques.push(armar(a));
   }
   let best = null, bestC = Infinity;
-  arranques.forEach(a => { const o = opMejorar(M, a, volver); const c = opCosto(M, o, volver); if(c < bestC){ best = o; bestC = c; } });
+  arranques.forEach(a => { const o = opMejorar(M, a, volver, fijos); const c = opCosto(M, o, volver); if(c < bestC){ best = o; bestC = c; } });
   return best;
 }
 
@@ -2156,10 +2170,10 @@ async function opAnalizar(){
   const actual = pts.slice(1).map((_, i) => i + 1);
   if(st) st.textContent = 'Buscando el mejor orden...';
   await sleep(30);
-  const opt = opOptimizar(M, actual, opS.volver);
+  const opt = opOptimizar(M, actual, opS.volver, opS.lejosACerca);
   const kmA = opCosto(M, actual, opS.volver), kmO = opCosto(M, opt, opS.volver);
   opS.res = {
-    titulo, pts, actual, opt, calles, perdidas, volver: opS.volver, origen: opS.modo === 'hoja' ? 'hoja' : (opS.modo === 'maps' ? 'maps' : 'lista'),
+    titulo, pts, actual, opt, calles, perdidas, volver: opS.volver, lejosACerca: opS.lejosACerca, origen: opS.modo === 'hoja' ? 'hoja' : (opS.modo === 'maps' ? 'maps' : 'lista'),
     kmA, kmO, crA: opCruces(pts, actual, opS.volver), crO: opCruces(pts, opt, opS.volver),
     aprox: pts.filter(p => p.approx).length
   };
@@ -2188,7 +2202,7 @@ function opResultadoHTML(R){
       <div class="op-kpi on"><div class="l">Orden sugerido</div><div class="v">${opFmt(R.kmO,1)} km</div><div class="s">${opFmt(R.kmO/n,1)} km por entrega · ${R.crO} cruce${R.crO===1?'':'s'}<br>${opFmt(lt(R.kmO),1)} L de gasoil · $${opFmt(gasoil(R.kmO))}</div></div>
       <div class="op-kpi"><div class="l">Ahorro de gasoil</div><div class="v">$${opFmt(plataMes)}/mes</div><div class="s">${opFmt(ahorroKm,1)} km y ${opFmt(ltDia,1)} L por día (${opFmt(pct,0)}% menos)<br>$${opFmt(plataDia)} por día</div></div>
     </div>
-    <p class="ad-meta">${opEsc(R.titulo)} · ${n} paradas ubicadas${R.volver ? ', con vuelta al depósito' : ', sin contar la vuelta'}. ${R.calles ? 'Km medidos por calle (OSRM).' : 'No se pudo medir por calle: km estimados en línea recta × 1,35.'} Gasoil: ${camion}, ${opFmt(opS.consumo,1)} L cada 100 km, a $${opFmt(opS.precioLitro)} el litro, ${opS.dias} días por mes (consumo estimado: cambialo por el real de cada camión). Los cruces se cuentan sobre el mapa en línea recta.${R.aprox ? ` ${R.aprox} dirección(es) ubicadas de forma aproximada: revisalas en “Direcciones a revisar”.` : ''}</p>
+    <p class="ad-meta">${opEsc(R.titulo)} · ${n} paradas ubicadas${R.volver ? ', con vuelta al depósito' : ', sin contar la vuelta'}. ${R.calles ? 'Km medidos por calle (OSRM).' : 'No se pudo medir por calle: km estimados en línea recta × 1,35.'} Gasoil: ${camion}, ${opFmt(opS.consumo,1)} L cada 100 km, a $${opFmt(opS.precioLitro)} el litro, ${opS.dias} días por mes (consumo estimado: cambialo por el real de cada camión). ${R.lejosACerca ? 'El orden sugerido arranca por el cliente más lejano al depósito y termina en el más cercano. ' : ''}Los cruces se cuentan sobre el mapa en línea recta.${R.aprox ? ` ${R.aprox} dirección(es) ubicadas de forma aproximada: revisalas en “Direcciones a revisar”.` : ''}</p>
     ${R.perdidas.length ? `<div class="ad-load w">No pude ubicar ${R.perdidas.length} parada(s), quedaron afuera de la cuenta: ${R.perdidas.map(p => opEsc(p.cliente)).join(', ')}</div>` : ''}
     <div class="op-legend"><span><i class="a"></i>${R.origen === 'maps' ? 'Link de Maps' : (R.origen === 'lista' ? 'Orden de la lista' : 'Hoja de ruta')}</span><span><i class="o"></i>Orden sugerido</span></div>
     <div class="embed-map-wrap" style="display:block;"><div class="embed-map-canvas" id="opMap" style="height:420px;"></div><div class="embed-map-status" id="opMapStatus">Cargando mapa...</div></div>
@@ -2259,6 +2273,7 @@ function renderOptimizar(main){
         <label>Litros cada 100 km<input id="opConsumo" type="number" min="1" step="0.5" value="${opS.consumo}"></label>
         <label>$ por litro de gasoil<input id="opPrecioLitro" type="number" min="0" step="10" value="${opS.precioLitro}"></label>
         <label>Días por mes<input id="opDias" type="number" min="1" max="31" value="${opS.dias}"></label>
+        <label class="op-chk"><input id="opLejos" type="checkbox" ${opS.lejosACerca ? 'checked' : ''}> Arranca por el cliente más lejano y termina en el más cercano</label>
         <label class="op-chk"><input id="opVolver" type="checkbox" ${opS.volver ? 'checked' : ''}> Vuelve al depósito</label>
       </div>
       <div class="ad-row"><button class="ad-primary" id="opGo" ${opS.running ? 'disabled' : ''}>${opS.running ? 'Analizando...' : 'Analizar'}</button></div>
@@ -2277,6 +2292,7 @@ function renderOptimizar(main){
   });
   const lk = document.getElementById('opLinks'); if(lk) lk.addEventListener('input', () => { opS.links = lk.value; });
   document.getElementById('opVolver').addEventListener('change', e => { opS.volver = e.target.checked; });
+  document.getElementById('opLejos').addEventListener('change', e => { opS.lejosACerca = e.target.checked; });
   document.getElementById('opGo').addEventListener('click', () => { if(!opS.running) opAnalizar(); });
   if(opS.res){
     const R = opS.res;
