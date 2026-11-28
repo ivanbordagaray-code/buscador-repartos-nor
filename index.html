@@ -502,6 +502,9 @@
   .op-legend i{display:inline-block;width:22px;height:0;vertical-align:middle;margin-right:6px;}
   .op-legend i.a{border-top:3px dashed #B3261E;}
   .op-legend i.o{border-top:4px solid #000;}
+  .op-aviso ul{margin:6px 0 6px 18px;padding:0;}
+  .op-aviso,.op-ok{margin:10px 0;font-size:13.5px;line-height:1.5;}
+  .op-ok{background:#E8F5E9;border-color:#A5D6A7;color:#1B5E20;}
   .op-cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px;}
   .op-list{list-style:none;margin:6px 0 0;padding:0;display:flex;flex-direction:column;gap:6px;}
   .op-list li{display:grid;grid-template-columns:24px 1fr;gap:8px;align-items:start;font-size:13.5px;}
@@ -2173,12 +2176,26 @@ async function opAnalizar(){
   const opt = opOptimizar(M, actual, opS.volver, opS.lejosACerca);
   const kmA = opCosto(M, actual, opS.volver), kmO = opCosto(M, opt, opS.volver);
   opS.res = {
-    titulo, pts, actual, opt, calles, perdidas, volver: opS.volver, lejosACerca: opS.lejosACerca, origen: opS.modo === 'hoja' ? 'hoja' : (opS.modo === 'maps' ? 'maps' : 'lista'),
+    titulo, pts, actual, opt, calles, perdidas, volver: opS.volver, lejosACerca: opS.lejosACerca,
+    ext: opExtremos(M, actual), kmDepo: pts.map((_, i) => M[0][i]), origen: opS.modo === 'hoja' ? 'hoja' : (opS.modo === 'maps' ? 'maps' : 'lista'),
     kmA, kmO, crA: opCruces(pts, actual, opS.volver), crO: opCruces(pts, opt, opS.volver),
     aprox: pts.filter(p => p.approx).length
   };
   opS.running = false;
   renderAll();
+}
+
+// Aviso si el orden original no respeta la regla: arrancar por el más lejano y terminar en el más cercano
+function opAvisoRegla(R){
+  if(!R.ext || R.actual.length < 3) return '';
+  const nom = i => `<b>${opEsc(R.pts[i].cliente)}</b> (${opFmt(R.kmDepo[i],1)} km del depósito)`;
+  const ori = {hoja: 'La hoja de ruta', maps: 'El recorrido del link', lista: 'La lista'}[R.origen || 'hoja'];
+  const prim = R.actual[0], ult = R.actual[R.actual.length - 1];
+  const fallas = [];
+  if(prim !== R.ext.lejos) fallas.push(`arranca por ${nom(prim)} y el más lejano es ${nom(R.ext.lejos)}`);
+  if(ult !== R.ext.cerca) fallas.push(`termina en ${nom(ult)} y el más cercano es ${nom(R.ext.cerca)}`);
+  if(!fallas.length) return `<div class="ad-load op-ok">✔ ${ori} cumple la regla: arranca por el cliente más lejano y termina en el más cercano.</div>`;
+  return `<div class="ad-load w op-aviso">⚠ <b>${ori} no cumple la regla</b> (arrancar por el más lejano y terminar en el más cercano):<ul>${fallas.map(f => `<li>${f}</li>`).join('')}</ul>Si queda un cliente sin entregar, no sería el más cercano.</div>`;
 }
 
 function opResultadoHTML(R){
@@ -2203,6 +2220,7 @@ function opResultadoHTML(R){
       <div class="op-kpi"><div class="l">Ahorro de gasoil</div><div class="v">$${opFmt(plataMes)}/mes</div><div class="s">${opFmt(ahorroKm,1)} km y ${opFmt(ltDia,1)} L por día (${opFmt(pct,0)}% menos)<br>$${opFmt(plataDia)} por día</div></div>
     </div>
     <p class="ad-meta">${opEsc(R.titulo)} · ${n} paradas ubicadas${R.volver ? ', con vuelta al depósito' : ', sin contar la vuelta'}. ${R.calles ? 'Km medidos por calle (OSRM).' : 'No se pudo medir por calle: km estimados en línea recta × 1,35.'} Gasoil: ${camion}, ${opFmt(opS.consumo,1)} L cada 100 km, a $${opFmt(opS.precioLitro)} el litro, ${opS.dias} días por mes (consumo estimado: cambialo por el real de cada camión). ${R.lejosACerca ? 'El orden sugerido arranca por el cliente más lejano al depósito y termina en el más cercano. ' : ''}Los cruces se cuentan sobre el mapa en línea recta.${R.aprox ? ` ${R.aprox} dirección(es) ubicadas de forma aproximada: revisalas en “Direcciones a revisar”.` : ''}</p>
+    ${opAvisoRegla(R)}
     ${R.perdidas.length ? `<div class="ad-load w">No pude ubicar ${R.perdidas.length} parada(s), quedaron afuera de la cuenta: ${R.perdidas.map(p => opEsc(p.cliente)).join(', ')}</div>` : ''}
     <div class="op-legend"><span><i class="a"></i>${R.origen === 'maps' ? 'Link de Maps' : (R.origen === 'lista' ? 'Orden de la lista' : 'Hoja de ruta')}</span><span><i class="o"></i>Orden sugerido</span></div>
     <div class="embed-map-wrap" style="display:block;"><div class="embed-map-canvas" id="opMap" style="height:420px;"></div><div class="embed-map-status" id="opMapStatus">Cargando mapa...</div></div>
