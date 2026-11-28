@@ -485,6 +485,26 @@
   .ad-row{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;}
   .ad-primary{border:0;background:var(--amber);color:#FFFFFF;border-radius:8px;padding:10px 18px;font:700 14.5px 'Inter',sans-serif;cursor:pointer;}
   .ad-ghost{border:1px solid var(--border);background:var(--panel);color:var(--text);border-radius:8px;padding:9px 14px;font:600 14px 'Inter',sans-serif;cursor:pointer;}
+  .op-form label{display:block;margin-bottom:10px;font-size:14px;}
+  .op-form select{width:100%;font:15px 'Inter',sans-serif;color:var(--text);background:var(--panel-2);border:1px solid var(--border);border-radius:8px;padding:10px;margin-top:6px;}
+  .op-params{display:flex;gap:12px;flex-wrap:wrap;align-items:flex-end;}
+  .op-params label{flex:0 1 160px;font-size:13px;color:var(--text-muted);}
+  .op-params label.op-chk{flex:0 0 auto;display:flex;align-items:center;gap:8px;color:var(--text);padding-bottom:12px;}
+  .op-params label.op-chk input{width:18px;height:18px;margin:0;}
+  .op-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;margin:14px 0 8px;}
+  .op-kpi{background:var(--panel);border:1px solid var(--border);border-radius:var(--radius);padding:12px 14px;}
+  .op-kpi.on{border:2px solid var(--amber);}
+  .op-kpi .l{font-size:11.5px;text-transform:uppercase;letter-spacing:.04em;color:var(--text-muted);font-weight:600;}
+  .op-kpi .v{font-family:'Barlow Condensed',sans-serif;font-weight:700;font-size:30px;line-height:1.15;}
+  .op-kpi .s{font-size:12.5px;color:var(--text-muted);}
+  .op-legend{display:flex;gap:16px;font-size:12.5px;color:var(--text-muted);margin:10px 0 6px;}
+  .op-legend i{display:inline-block;width:22px;height:0;vertical-align:middle;margin-right:6px;}
+  .op-legend i.a{border-top:3px dashed #B3261E;}
+  .op-legend i.o{border-top:4px solid #000;}
+  .op-cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px;}
+  .op-list{list-style:none;margin:6px 0 0;padding:0;display:flex;flex-direction:column;gap:6px;}
+  .op-list li{display:grid;grid-template-columns:24px 1fr;gap:8px;align-items:start;font-size:13.5px;}
+  .op-list small{display:block;color:var(--text-muted);font-size:11.5px;}
   .ad-assign{display:flex;flex-direction:column;gap:4px;margin:0;padding:0;list-style:none;}
   .ad-assign li{display:flex;justify-content:space-between;gap:8px;font-size:14px;border-top:1px solid var(--border);padding-top:4px;}
   .ad-why{font-size:11.5px;border-radius:999px;padding:1px 8px;background:var(--panel-3);color:var(--text-muted);white-space:nowrap;align-self:center;}
@@ -528,6 +548,7 @@
 <nav class="tabbar">
   <div class="tab" data-tab="rutas">Rutas</div>
   <div class="tab" data-tab="armar">Armar el día</div>
+  <div class="tab" data-tab="optimizar">Optimizar ruta</div>
   <div class="tab" data-tab="abasto">Abasto / Bromatología</div>
   <div class="tab" data-tab="direcciones">Direcciones a revisar <span id="dirProblemCount" class="tab-badge" style="display:none;">0</span></div>
 </nav>
@@ -844,6 +865,7 @@ function renderMain(){
   }
 
   if(state.tab === 'armar'){ renderArmarDia(main); return; }
+  if(state.tab === 'optimizar'){ renderOptimizar(main); return; }
   if(state.tab === 'abasto'){ renderAbasto(main); return; }
   if(state.tab === 'direcciones'){ renderDireccionesProblema(main); return; }
 
@@ -937,7 +959,7 @@ async function fetchOsrmRoute(points){
   if(points.length < 2) return null;
   try{
     const coordStr = points.map(p => `${p.lon},${p.lat}`).join(';');
-    const url = `https://router.project-osrm.org/route/v1/driving/${coordStr}?overview=full&geometry=geojson`;
+    const url = `https://router.project-osrm.org/route/v1/driving/${coordStr}?overview=full&geometries=geojson`;
     const res = await fetch(url);
     const data = await res.json();
     if(data && data.routes && data.routes[0]){
@@ -1868,6 +1890,293 @@ document.getElementById('clearDriver').addEventListener('click', () => {
   state.pattern = null;
   renderAll();
 });
+
+// ---------- Optimizar ruta (km por entrega, orden sugerido sin cruces) ----------
+const opS = { modo: 'hoja', chofer: '', reparto: '', texto: '', precioKm: 1500, dias: 22, volver: true, running: false, res: null };
+const opEsc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const opFmt = (n, d=0) => Number(n).toLocaleString('es-AR', {minimumFractionDigits:d, maximumFractionDigits:d});
+
+// Todos los repartos reales (hojas de ruta) agrupados por chofer, más recientes primero
+const OP_REPARTOS = (() => {
+  const out = []; const vistos = new Set();
+  DATA.patrones.forEach(p => (p.full_routes || []).forEach(r => {
+    const key = p.trans + '|' + r.fecha + '|' + r.nro;
+    if(vistos.has(key)) return; vistos.add(key);
+    const [d,m,y] = r.fecha.split('/').map(Number);
+    out.push({key, chofer: p.trans, zona: p.zona || '', fecha: r.fecha, nro: r.nro, ord: (2000+y)*10000 + m*100 + d, paradas: r.paradas});
+  }));
+  out.sort((a,b) => b.ord - a.ord);
+  return out;
+})();
+const OP_CHOFERES = [...new Set(OP_REPARTOS.map(r => r.chofer))].sort();
+
+function opHav(a, b){
+  const R = 6371, toR = x => x * Math.PI / 180;
+  const dLat = toR(b.lat - a.lat), dLon = toR(b.lon - a.lon);
+  const h = Math.sin(dLat/2)**2 + Math.cos(toR(a.lat)) * Math.cos(toR(b.lat)) * Math.sin(dLon/2)**2;
+  return 2 * R * Math.asin(Math.sqrt(h));
+}
+
+async function opMatriz(pts){
+  // Distancias reales por calle (OSRM). Si falla, línea recta x 1,35 como estimación.
+  try{
+    const coordStr = pts.map(p => `${p.lon},${p.lat}`).join(';');
+    const res = await fetch(`https://router.project-osrm.org/table/v1/driving/${coordStr}?annotations=distance`);
+    const data = await res.json();
+    if(data && data.distances){
+      const M = data.distances.map((row,i) => row.map((v,j) => (v == null ? opHav(pts[i], pts[j]) * 1.35 : v / 1000)));
+      return {M, calles: true};
+    }
+  }catch(e){ /* se usa la estimación */ }
+  return {M: pts.map(a => pts.map(b => opHav(a, b) * 1.35)), calles: false};
+}
+
+function opCosto(M, orden, volver){
+  let c = 0, prev = 0;
+  for(const i of orden){ c += M[prev][i]; prev = i; }
+  if(volver) c += M[prev][0];
+  return c;
+}
+
+function opMejorar(M, orden, volver){
+  let best = orden.slice(), bestC = opCosto(M, best, volver), mejoro = true, vueltas = 0;
+  const n = best.length;
+  while(mejoro && vueltas < 60){
+    mejoro = false; vueltas++;
+    // 2-opt: dar vuelta un tramo (es lo que elimina los cruces)
+    for(let i = 0; i < n - 1; i++){
+      for(let j = i + 1; j < n; j++){
+        const cand = best.slice(0, i).concat(best.slice(i, j + 1).reverse(), best.slice(j + 1));
+        const c = opCosto(M, cand, volver);
+        if(c < bestC - 1e-9){ best = cand; bestC = c; mejoro = true; }
+      }
+    }
+    // Or-opt: mover 1 a 3 paradas seguidas a otro lugar de la ruta
+    for(let len = 1; len <= 3; len++){
+      for(let i = 0; i + len <= n; i++){
+        const seg = best.slice(i, i + len), resto = best.slice(0, i).concat(best.slice(i + len));
+        for(let k = 0; k <= resto.length; k++){
+          if(k === i) continue;
+          const cand = resto.slice(0, k).concat(seg, resto.slice(k));
+          const c = opCosto(M, cand, volver);
+          if(c < bestC - 1e-9){ best = cand; bestC = c; mejoro = true; }
+        }
+      }
+    }
+  }
+  return best;
+}
+
+function opOptimizar(M, actual, volver){
+  const n = M.length - 1;
+  const arranques = [actual.slice()];
+  // Vecino más cercano desde el depósito
+  const libres = new Set(actual); let prev = 0; const nn = [];
+  while(libres.size){
+    let mejor = null;
+    libres.forEach(i => { if(mejor === null || M[prev][i] < M[prev][mejor]) mejor = i; });
+    nn.push(mejor); libres.delete(mejor); prev = mejor;
+  }
+  arranques.push(nn);
+  for(let r = 0; r < 4 && n > 3; r++){
+    const a = actual.slice();
+    for(let i = a.length - 1; i > 0; i--){ const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
+    arranques.push(a);
+  }
+  let best = null, bestC = Infinity;
+  arranques.forEach(a => { const o = opMejorar(M, a, volver); const c = opCosto(M, o, volver); if(c < bestC){ best = o; bestC = c; } });
+  return best;
+}
+
+function opCruces(pts, orden, volver){
+  const seq = [0, ...orden]; if(volver) seq.push(0);
+  const segs = []; for(let i = 0; i < seq.length - 1; i++) segs.push([pts[seq[i]], pts[seq[i+1]]]);
+  const cr = (a, b, c) => (b.lon - a.lon) * (c.lat - a.lat) - (b.lat - a.lat) * (c.lon - a.lon);
+  const corta = (p1, p2, p3, p4) => {
+    const d1 = cr(p3, p4, p1), d2 = cr(p3, p4, p2), d3 = cr(p1, p2, p3), d4 = cr(p1, p2, p4);
+    return ((d1 > 0 && d2 < 0) || (d1 < 0 && d2 > 0)) && ((d3 > 0 && d4 < 0) || (d3 < 0 && d4 > 0));
+  };
+  let n = 0;
+  for(let i = 0; i < segs.length; i++) for(let j = i + 2; j < segs.length; j++){
+    if(i === 0 && j === segs.length - 1 && volver) continue;
+    if(corta(segs[i][0], segs[i][1], segs[j][0], segs[j][1])) n++;
+  }
+  return n;
+}
+
+function opParsePegado(txt){
+  return txt.split('\n').map(s => s.trim()).filter(Boolean).map(s => {
+    const m = s.split(/\s+[—–-]\s+|\t|;/);
+    if(m.length >= 2) return {cliente: m[0].trim(), direccion: m.slice(1).join(', ').trim()};
+    return {cliente: s, direccion: s};
+  });
+}
+
+function opMapsLinks(pts, orden, volver){
+  const seq = [0, ...orden]; if(volver) seq.push(0);
+  const ll = i => `${pts[i].lat.toFixed(6)},${pts[i].lon.toFixed(6)}`;
+  const links = [];
+  for(let s = 0; s < seq.length - 1; s += 10){
+    const tramo = seq.slice(s, Math.min(s + 11, seq.length));
+    if(tramo.length < 2) break;
+    let url = `https://www.google.com/maps/dir/?api=1&origin=${ll(tramo[0])}&destination=${ll(tramo[tramo.length-1])}&travelmode=driving`;
+    const mid = tramo.slice(1, -1);
+    if(mid.length) url += `&waypoints=${mid.map(ll).join('|')}`;
+    links.push(url);
+  }
+  return links;
+}
+
+async function opAnalizar(){
+  let paradas = [], titulo = '';
+  if(opS.modo === 'hoja'){
+    const r = OP_REPARTOS.find(x => x.key === opS.reparto);
+    if(!r){ showToast('Elegí un chofer y un reparto', 'error'); return; }
+    paradas = r.paradas.map(p => ({cliente: p.cliente, direccion: displayAddressFor(p.cliente, p.direccion)}));
+    titulo = `${r.chofer} · ${r.fecha} · Rto ${r.nro}`;
+  } else {
+    paradas = opParsePegado(opS.texto);
+    titulo = 'Lista pegada';
+  }
+  // Se juntan paradas repetidas (mismo cliente y misma dirección)
+  const vistos = new Set();
+  paradas = paradas.filter(p => { const k = (p.cliente + '|' + p.direccion).toUpperCase(); if(vistos.has(k)) return false; vistos.add(k); return true; });
+  if(paradas.length < 2){ showToast('Necesito al menos 2 paradas', 'error'); return; }
+  if(paradas.length > 60){ showToast('Máximo 60 paradas por reparto', 'error'); return; }
+
+  opS.running = true; opS.res = null; renderAll();
+  const st = document.getElementById('opStatus');
+  const dominante = inferirLocalidadDominante(paradas);
+  const lista = [{cliente: 'NOR LOGÍSTICA (depósito)', direccion: ORIGEN_NOR}, ...paradas.map(p => ({...p, direccion: completarLocalidad(p.direccion, dominante)}))];
+  const pts = [], perdidas = [];
+  for(let i = 0; i < lista.length; i++){
+    if(st) st.textContent = `Ubicando direcciones en el mapa... (${i+1}/${lista.length}). Tarda ~1 segundo por dirección nueva.`;
+    const t0 = Date.now();
+    const p = await geocodeAddr(lista[i].direccion, lista[i].cliente);
+    if(Date.now() - t0 > 80) await sleep(1000);
+    if(p) pts.push({...p, cliente: lista[i].cliente, direccion: lista[i].direccion, hoja: i});
+    else if(i === 0){ opS.running = false; showToast('No pude ubicar el depósito', 'error'); renderAll(); return; }
+    else perdidas.push(lista[i]);
+  }
+  if(pts.length < 3){ opS.running = false; showToast('No pude ubicar suficientes direcciones', 'error'); renderAll(); return; }
+  if(st) st.textContent = 'Calculando distancias por calle...';
+  const {M, calles} = await opMatriz(pts);
+  const actual = pts.slice(1).map((_, i) => i + 1);
+  if(st) st.textContent = 'Buscando el mejor orden...';
+  await sleep(30);
+  const opt = opOptimizar(M, actual, opS.volver);
+  const kmA = opCosto(M, actual, opS.volver), kmO = opCosto(M, opt, opS.volver);
+  opS.res = {
+    titulo, pts, actual, opt, calles, perdidas, volver: opS.volver,
+    kmA, kmO, crA: opCruces(pts, actual, opS.volver), crO: opCruces(pts, opt, opS.volver),
+    aprox: pts.filter(p => p.approx).length
+  };
+  opS.running = false;
+  renderAll();
+}
+
+function opResultadoHTML(R){
+  const n = R.pts.length - 1;
+  const ahorroKm = Math.max(0, R.kmA - R.kmO);
+  const pct = R.kmA > 0 ? ahorroKm / R.kmA * 100 : 0;
+  const plataMes = ahorroKm * opS.dias * opS.precioKm;
+  const fila = (i, k, otra) => {
+    const p = R.pts[i];
+    return `<li><span class="ad-n">${k+1}</span><span><b>${opEsc(p.cliente)}</b><small>${opEsc(p.direccion)}${p.approx ? ' · <i>ubicación aproximada</i>' : ''}${otra ? ` · en la hoja iba ${otra}°` : ''}</small></span></li>`;
+  };
+  const posHoja = {}; R.actual.forEach((i, k) => posHoja[i] = k + 1);
+  const links = opMapsLinks(R.pts, R.opt, R.volver);
+  return `
+    <div class="op-kpis">
+      <div class="op-kpi"><div class="l">Según hoja de ruta</div><div class="v">${opFmt(R.kmA,1)} km</div><div class="s">${opFmt(R.kmA/n,1)} km por entrega · ${R.crA} cruce${R.crA===1?'':'s'}</div></div>
+      <div class="op-kpi on"><div class="l">Orden sugerido</div><div class="v">${opFmt(R.kmO,1)} km</div><div class="s">${opFmt(R.kmO/n,1)} km por entrega · ${R.crO} cruce${R.crO===1?'':'s'}</div></div>
+      <div class="op-kpi"><div class="l">Ahorro</div><div class="v">${opFmt(ahorroKm,1)} km/día</div><div class="s">${opFmt(pct,0)}% menos · ≈ $${opFmt(plataMes)} por mes</div></div>
+    </div>
+    <p class="ad-meta">${opEsc(R.titulo)} · ${n} paradas ubicadas${R.volver ? ', con vuelta al depósito' : ', sin contar la vuelta'}. ${R.calles ? 'Km medidos por calle (OSRM).' : 'No se pudo medir por calle: km estimados en línea recta × 1,35.'} El ahorro por mes es ${opFmt(ahorroKm,1)} km × ${opS.dias} días × $${opFmt(opS.precioKm)}/km. Los cruces se cuentan sobre el mapa en línea recta.${R.aprox ? ` ${R.aprox} dirección(es) ubicadas de forma aproximada: revisalas en “Direcciones a revisar”.` : ''}</p>
+    ${R.perdidas.length ? `<div class="ad-load w">No pude ubicar ${R.perdidas.length} parada(s), quedaron afuera de la cuenta: ${R.perdidas.map(p => opEsc(p.cliente)).join(', ')}</div>` : ''}
+    <div class="op-legend"><span><i class="a"></i>Hoja de ruta</span><span><i class="o"></i>Orden sugerido</span></div>
+    <div class="embed-map-wrap" style="display:block;"><div class="embed-map-canvas" id="opMap" style="height:420px;"></div><div class="embed-map-status" id="opMapStatus">Cargando mapa...</div></div>
+    <div class="ad-row" style="margin:12px 0;">
+      ${links.map((u, i) => `<a class="ad-primary" style="text-decoration:none;" href="${opEsc(u)}" target="_blank" rel="noopener">🗺 Abrir en Google Maps${links.length > 1 ? ` (tramo ${i+1} de ${links.length})` : ''}</a>`).join('')}
+      <button class="ad-ghost" id="opCopy">Copiar orden sugerido</button>
+    </div>
+    <div class="op-cols">
+      <div class="ad-panel"><div class="ad-sub">Orden sugerido</div><ol class="op-list">${R.opt.map((i,k) => fila(i, k, posHoja[i] !== k + 1 ? posHoja[i] : null)).join('')}</ol></div>
+      <div class="ad-panel"><div class="ad-sub">Orden de la hoja de ruta</div><ol class="op-list">${R.actual.map((i,k) => fila(i, k)).join('')}</ol></div>
+    </div>`;
+}
+
+async function opDibujarMapa(R){
+  const el = document.getElementById('opMap'); if(!el || el._leafletMap) return;
+  const st = document.getElementById('opMapStatus');
+  const map = L.map('opMap'); el._leafletMap = map;
+  const encuadrar = b => { map.invalidateSize(); map.fitBounds(b, {padding: [30, 30]}); };
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {attribution: '© OpenStreetMap', maxZoom: 19}).addTo(map);
+  const seqA = [0, ...R.actual], seqO = [0, ...R.opt];
+  if(R.volver){ seqA.push(0); seqO.push(0); }
+  const P = i => R.pts[i];
+  const bPts = L.latLngBounds(R.pts.map(p => [p.lat, p.lon]));
+  encuadrar(bPts); setTimeout(() => encuadrar(bPts), 250);
+  const pos = {}; R.opt.forEach((i, k) => pos[i] = k + 1);
+  R.pts.forEach((p, i) => {
+    const cls = i === 0 ? 'leaflet-div-icon-num' : (p.approx ? 'leaflet-div-icon-num approx' : 'leaflet-div-icon-num');
+    const icon = L.divIcon({className: '', html: `<div class="${cls}">${i === 0 ? '●' : pos[i]}</div>`, iconSize: [22, 22], iconAnchor: [11, 11]});
+    L.marker([p.lat, p.lon], {icon, zIndexOffset: 1000}).addTo(map).bindPopup(`<b>${opEsc(p.cliente)}</b><br>${opEsc(p.direccion)}`);
+  });
+  st.textContent = 'Trazando los dos recorridos por calle...';
+  const [ga, go] = [await fetchOsrmRoute(seqA.map(P)), await fetchOsrmRoute(seqO.map(P))];
+  const lo = L.polyline(go || seqO.map(i => [P(i).lat, P(i).lon]), {color: '#000', weight: 5, opacity: 0.7}).addTo(map);
+  L.polyline(ga || seqA.map(i => [P(i).lat, P(i).lon]), {color: '#D93025', weight: 3, opacity: 0.9, dashArray: '6,8'}).addTo(map);
+  encuadrar(lo.getBounds());
+  st.textContent = (ga && go) ? 'Rojo punteado: como figura en la hoja de ruta. Negro: orden sugerido. Los números son el orden sugerido.' : 'No se pudo trazar por calle: se muestran líneas rectas.';
+}
+
+function renderOptimizar(main){
+  const reps = OP_REPARTOS.filter(r => r.chofer === opS.chofer);
+  if(opS.chofer && !reps.some(r => r.key === opS.reparto)) opS.reparto = reps.length ? reps[0].key : '';
+  const fuente = opS.modo === 'hoja' ? `
+      <label><b>Chofer</b>
+        <select id="opChofer"><option value="">Elegí un chofer...</option>${OP_CHOFERES.map(c => `<option ${c === opS.chofer ? 'selected' : ''}>${opEsc(c)}</option>`).join('')}</select></label>
+      <label><b>Reparto</b>
+        <select id="opReparto" ${reps.length ? '' : 'disabled'}>${reps.map(r => `<option value="${opEsc(r.key)}" ${r.key === opS.reparto ? 'selected' : ''}>${opEsc(r.fecha)} · Rto ${opEsc(r.nro)} · ${opEsc(r.zona)} · ${r.paradas.length} paradas</option>`).join('')}</select></label>`
+    : `<label><b>Pegá las paradas en el orden en que salen</b>, una por línea: <code>CLIENTE — DIRECCIÓN, LOCALIDAD</code> (o solo la dirección).
+        <textarea id="opTexto" placeholder="Ejemplo:&#10;BANYLAC SRL — ARTURO ILLIA 9809, JOSE C. PAZ&#10;LA ESTRELLA NORTE — AV. HIPOLITO YRIGOYEN 4391, JOSE C. PAZ">${opEsc(opS.texto)}</textarea></label>`;
+  main.innerHTML = `
+    <div class="content-head"><h1 class="display">Optimizar ruta</h1>
+      <div class="sub">Mide los km por entrega de un reparto y sugiere un orden sin tramos cruzados, saliendo del depósito.</div></div>
+    <p class="ad-help">Elegí un reparto real de las hojas de ruta (o pegá una lista) y tocá “Analizar”. Compara los km del orden de la hoja contra el orden sugerido y te dice cuánto se ahorraría por mes.</p>
+    <div class="ad-sec">
+      <button data-m="hoja" class="${opS.modo === 'hoja' ? 'on' : ''}">Reparto de la hoja de ruta</button>
+      <button data-m="pegar" class="${opS.modo === 'pegar' ? 'on' : ''}">Pegar una lista</button></div>
+    <div class="ad-panel op-form">
+      ${fuente}
+      <div class="op-params">
+        <label>$ por km<input id="opPrecio" type="number" min="0" step="50" value="${opS.precioKm}"></label>
+        <label>Días por mes<input id="opDias" type="number" min="1" max="31" value="${opS.dias}"></label>
+        <label class="op-chk"><input id="opVolver" type="checkbox" ${opS.volver ? 'checked' : ''}> Vuelve al depósito</label>
+      </div>
+      <div class="ad-row"><button class="ad-primary" id="opGo" ${opS.running ? 'disabled' : ''}>${opS.running ? 'Analizando...' : 'Analizar'}</button></div>
+      <div class="ad-meta" id="opStatus" style="margin-top:8px;"></div>
+    </div>
+    <div id="opRes">${opS.res ? opResultadoHTML(opS.res) : ''}</div>`;
+
+  main.querySelectorAll('.ad-sec button[data-m]').forEach(b => b.addEventListener('click', () => { opS.modo = b.dataset.m; opS.res = null; renderAll(); }));
+  const ch = document.getElementById('opChofer'); if(ch) ch.addEventListener('change', () => { opS.chofer = ch.value; opS.reparto = ''; opS.res = null; renderAll(); });
+  const rp = document.getElementById('opReparto'); if(rp) rp.addEventListener('change', () => { opS.reparto = rp.value; });
+  const tx = document.getElementById('opTexto'); if(tx) tx.addEventListener('input', () => { opS.texto = tx.value; });
+  const num = (id, k) => { const e = document.getElementById(id); e.addEventListener('change', () => { const v = parseFloat(e.value); if(v >= 0){ opS[k] = v; if(opS.res) renderAll(); } }); };
+  num('opPrecio', 'precioKm'); num('opDias', 'dias');
+  document.getElementById('opVolver').addEventListener('change', e => { opS.volver = e.target.checked; });
+  document.getElementById('opGo').addEventListener('click', () => { if(!opS.running) opAnalizar(); });
+  if(opS.res){
+    const R = opS.res;
+    document.getElementById('opCopy').addEventListener('click', () => {
+      const txt = R.opt.map((i, k) => `${k+1}. ${R.pts[i].cliente} — ${R.pts[i].direccion}`).join('\n');
+      navigator.clipboard.writeText(txt).then(() => showToast('Orden copiado', 'success'), () => showToast('No se pudo copiar', 'error'));
+    });
+    opDibujarMapa(R);
+  }
+}
 
 document.querySelectorAll('.tab').forEach(el => {
   el.addEventListener('click', () => {
