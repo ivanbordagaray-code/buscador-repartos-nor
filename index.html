@@ -582,7 +582,7 @@
   <div class="modal-box" id="modalBox"></div>
 </div>
 
-<script src="datos.js" onerror="document.body.insertAdjacentHTML('afterbegin','<p style=&quot;padding:16px;background:#fee;color:#900;font:15px sans-serif;&quot;>No se pudieron cargar los datos. Recargá la página.</p>')"></script>
+<script src="datos.js?v=20261212h" onerror="document.body.insertAdjacentHTML('afterbegin','<p style=&quot;padding:16px;background:#fee;color:#900;font:15px sans-serif;&quot;>No se pudieron cargar los datos. Recargá la página.</p>')"></script>
 <script>
 const DATA = window.DATA;
 
@@ -1959,7 +1959,7 @@ document.getElementById('clearDriver').addEventListener('click', () => {
 });
 
 // ---------- Optimizar ruta (km por entrega, orden sugerido sin cruces) ----------
-const opS = { modo: 'hoja', chofer: '', reparto: '', texto: '', links: '', camion: 'mb1218', consumo: 24, precioLitro: 2300, dias: 22, volver: true, lejosACerca: true, running: false, res: null };
+const opS = { modo: 'hoja', chofer: '', reparto: '', texto: '', links: '', camion: 'mb1218', consumo: 24, precioLitro: 2300, dias: 22, volver: false, lejosACerca: true, running: false, res: null };
 // Consumos de base aproximados para reparto urbano con caja refrigerada (litros cada 100 km). Se pueden cambiar en pantalla.
 const OP_CAMIONES = [
   {id: 'mb710',  nombre: 'Mercedes 710',      consumo: 16.5},
@@ -2397,7 +2397,7 @@ function opResultadoHTML(R){
       <div class="op-kpi on"><div class="l">Orden sugerido</div><div class="v">${opFmt(R.kmO,1)} km</div><div class="s">${opFmt(R.kmO/n,1)} km por entrega · ${R.crO} cruce${R.crO===1?'':'s'}<br>${opFmt(lt(R.kmO),1)} L de gasoil · $${opFmt(gasoil(R.kmO))}</div></div>
       <div class="op-kpi"><div class="l">Ahorro de gasoil</div><div class="v">$${opFmt(plataMes)}/mes</div><div class="s">${opFmt(ahorroKm,1)} km y ${opFmt(ltDia,1)} L por día (${opFmt(pct,0)}% menos)<br>$${opFmt(plataDia)} por día</div></div>
     </div>
-    <p class="ad-meta">${opEsc(R.titulo)} · ${n} paradas ubicadas${R.georef ? ` (${R.georef} con el buscador de direcciones del gobierno)` : ''}${R.volver ? ', con vuelta al depósito' : ', sin contar la vuelta'}. ${R.calles ? 'Km medidos por calle (OSRM).' : 'No se pudo medir por calle: km estimados en línea recta × 1,35.'} Gasoil: ${camion}, ${opFmt(opS.consumo,1)} L cada 100 km, a $${opFmt(opS.precioLitro)} el litro, ${opS.dias} días por mes (consumo estimado: cambialo por el real de cada camión). ${R.lejosACerca ? 'El orden sugerido arranca por el cliente más lejano al depósito y termina en el más cercano. ' : ''}Los cruces se cuentan sobre el mapa en línea recta.${R.aprox ? ` ${R.aprox} dirección(es) ubicadas de forma aproximada: revisalas en “Direcciones a revisar”.` : ''}</p>
+    <p class="ad-meta">${opEsc(R.titulo)} · ${n} paradas ubicadas${R.georef ? ` (${R.georef} con el buscador de direcciones del gobierno)` : ''}${R.volver ? ', con vuelta al depósito' : ', sin vuelta al depósito (termina en la última parada)'}. ${R.calles ? 'Km medidos por calle (OSRM).' : 'No se pudo medir por calle: km estimados en línea recta × 1,35.'} Gasoil: ${camion}, ${opFmt(opS.consumo,1)} L cada 100 km, a $${opFmt(opS.precioLitro)} el litro, ${opS.dias} días por mes (consumo estimado: cambialo por el real de cada camión). ${R.lejosACerca ? 'El orden sugerido arranca por el cliente más lejano al depósito y termina en el más cercano. ' : ''}Los cruces se cuentan sobre el mapa en línea recta.${R.aprox ? ` ${R.aprox} dirección(es) ubicadas de forma aproximada: revisalas en “Direcciones a revisar”.` : ''}</p>
     ${opAvisoRegla(R)}
     ${R.opt.join(',') === R.actual.join(',') ? `<div class="ad-load op-ok">✔ Probé otros órdenes saliendo de NOR${R.lejosACerca ? ' y respetando la regla' : ''}, y el recorrido ${R.origen === 'maps' ? 'del link' : (R.origen === 'lista' ? 'de la lista' : 'de la hoja de ruta')} ya es el más corto que encontré.</div>` : ''}
     ${R.perdidas.length ? `<div class="ad-load w">No pude ubicar ${R.perdidas.length} parada(s), quedaron afuera de la cuenta: ${R.perdidas.map(p => opEsc(p.cliente)).join(', ')}</div>` : ''}
