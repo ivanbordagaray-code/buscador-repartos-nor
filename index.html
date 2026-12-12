@@ -507,7 +507,15 @@
   .op-ver{margin:10px 0 6px;}
   .op-ver i{display:inline-block;width:20px;height:0;vertical-align:middle;margin-right:6px;}
   .op-ver i.a{border-top:3px dashed #B3261E;}
-  .op-ver i.o{border-top:4px solid #000;}
+  .op-ver i.o{border-top:4px solid #1A73E8;}
+  .op-maps{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:10px 0 8px;}
+  @media (max-width:760px){.op-maps{grid-template-columns:1fr;}}
+  .op-mapbox{border:1px solid var(--border);border-radius:var(--radius);overflow:hidden;min-width:0;}
+  .op-mapbox .embed-map-canvas{height:380px;}
+  .op-maptit{padding:8px 12px;font-size:13.5px;font-weight:600;border-bottom:1px solid var(--border);background:var(--panel-2);}
+  .op-maptit i{display:inline-block;width:20px;height:0;vertical-align:middle;margin-right:6px;}
+  .op-maptit i.a{border-top:4px solid #D93025;}
+  .op-maptit i.o{border-top:4px solid #1A73E8;}
   .op-btns{margin:6px 0 8px;flex-wrap:wrap;}
   .op-aviso ul{margin:6px 0 6px 18px;padding:0;}
   .op-aviso,.op-ok{margin:10px 0;font-size:13.5px;line-height:1.5;}
@@ -581,10 +589,10 @@
   <div class="modal-box" id="modalBox"></div>
 </div>
 
-<script src="datos.js?v=20261212k" onerror="document.body.insertAdjacentHTML('afterbegin','<p style=&quot;padding:16px;background:#fee;color:#900;font:15px sans-serif;&quot;>No se pudieron cargar los datos. Recargá la página.</p>')"></script>
+<script src="datos.js?v=20261212l" onerror="document.body.insertAdjacentHTML('afterbegin','<p style=&quot;padding:16px;background:#fee;color:#900;font:15px sans-serif;&quot;>No se pudieron cargar los datos. Recargá la página.</p>')"></script>
 <script>
 // Si el celular muestra una copia vieja de la página, se recarga sola con la versión nueva
-const APP_VER = '20261212k';
+const APP_VER = '20261212l';
 (function(){
   try{
     fetch(location.pathname + '?nc=' + Date.now(), {cache: 'no-store'}).then(r => r.ok ? r.text() : '').then(t => {
@@ -2426,11 +2434,12 @@ function opResultadoHTML(R){
     ${R.lejosACerca && R.reglaOpt === false && R.kmRegla != null ? `<div class="ad-load w op-aviso">⚠ <b>El orden sugerido no cumple la regla.</b> Arrancando por el más lejano y terminando en el más cercano daba ${opFmt(R.kmRegla,1)} km, más que el recorrido ${R.origen === 'maps' ? 'del link' : (R.origen === 'lista' ? 'de la lista' : 'de la hoja de ruta')}. Te muestro el más corto que encontré.</div>` : ''}
     ${R.opt.join(',') === R.actual.join(',') ? `<div class="ad-load op-ok">✔ Probé otros órdenes saliendo de NOR${R.lejosACerca && R.reglaOpt !== false ? ' y respetando la regla' : ''}, y el recorrido ${R.origen === 'maps' ? 'del link' : (R.origen === 'lista' ? 'de la lista' : 'de la hoja de ruta')} ya es el más corto que encontré.</div>` : ''}
     ${R.perdidas.length ? `<div class="ad-load w">No pude ubicar ${R.perdidas.length} parada(s), quedaron afuera de la cuenta: ${R.perdidas.map(p => opEsc(p.cliente)).join(', ')}</div>` : ''}
-    <div class="ad-sec op-ver" id="opVer">
-      <button data-v="ambos" class="on">Ver las dos</button>
-      <button data-v="actual"><i class="a"></i>${etqA}</button>
-      <button data-v="opt"><i class="o"></i>Orden sugerido</button></div>
-    <div class="embed-map-wrap" style="display:block;"><div class="embed-map-canvas" id="opMap" style="height:420px;"></div><div class="embed-map-status" id="opMapStatus">Cargando mapa...</div></div>
+    <div class="op-maps">
+      <div class="op-mapbox"><div class="op-maptit"><i class="a"></i>${etqA} · <b>${opFmt(R.kmA,1)} km</b></div><div class="embed-map-canvas" id="opMapA"></div><div class="embed-map-status" id="opMapStatusA">Cargando mapa...</div></div>
+      <div class="op-mapbox"><div class="op-maptit"><i class="o"></i>Orden sugerido · <b>${opFmt(R.kmO,1)} km</b></div><div class="embed-map-canvas" id="opMapO"></div><div class="embed-map-status" id="opMapStatusO">Cargando mapa...</div></div>
+    </div>
+    <div class="ad-sec op-ver"><button id="opJuntos">Ver los dos en un mismo mapa</button></div>
+    <div class="embed-map-wrap" id="opMapJWrap"><div class="embed-map-canvas" id="opMapJ" style="height:420px;"></div><div class="embed-map-status" id="opMapStatusJ">Cargando mapa...</div></div>
     <div class="op-cols">
       <div class="ad-panel"><div class="ad-sub">${etqA} · ${opFmt(R.kmA,1)} km</div>
         <div class="ad-row op-btns">${botones(linksA, 'ad-ghost')}</div>
@@ -2441,50 +2450,64 @@ function opResultadoHTML(R){
     </div>`;
 }
 
-async function opDibujarMapa(R){
-  const el = document.getElementById('opMap'); if(!el || el._leafletMap) return;
-  const st = document.getElementById('opMapStatus');
-  const map = L.map('opMap'); el._leafletMap = map;
+const OP_ROJO = '#D93025', OP_AZUL = '#1A73E8';
+function opMapaBase(id){
+  const el = document.getElementById(id); if(!el || el._leafletMap) return null;
+  const map = L.map(id); el._leafletMap = map;
   // Sin animación: si la pestaña está en segundo plano, la animación de zoom puede quedar trabada en el zoom máximo
   let ultimo = null;
-  const encuadrar = b => { ultimo = b; map.invalidateSize({animate: false}); map.fitBounds(b, {padding: [30, 30], animate: false}); };
+  const encuadrar = b => { ultimo = b; if(!el.offsetWidth) return; map.invalidateSize({animate: false}); map.fitBounds(b, {padding: [30, 30], animate: false}); };
   if(window.ResizeObserver){ new ResizeObserver(() => { if(ultimo && el.offsetWidth) encuadrar(ultimo); }).observe(el); }
   document.addEventListener('visibilitychange', () => { if(!document.hidden && ultimo && document.body.contains(el)) encuadrar(ultimo); });
   L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {attribution: '© OpenStreetMap', maxZoom: 19}).addTo(map);
+  return {map, encuadrar};
+}
+async function opDibujarMapa(R){
+  const A = opMapaBase('opMapA'), O = opMapaBase('opMapO'); if(!A || !O) return;
+  const stA = document.getElementById('opMapStatusA'), stO = document.getElementById('opMapStatusO');
   const seqA = [0, ...R.actual], seqO = [0, ...R.opt];
   if(R.volver){ seqA.push(0); seqO.push(0); }
   const P = i => R.pts[i];
   const bPts = L.latLngBounds(R.pts.map(p => [p.lat, p.lon]));
-  encuadrar(bPts); setTimeout(() => encuadrar(bPts), 250);
-  // Dos juegos de números: los del orden original y los del sugerido
-  const marcas = orden => {
+  [A, O].forEach(m => { m.encuadrar(bPts); setTimeout(() => m.encuadrar(bPts), 250); });
+  // Números de parada según el orden de cada mapa; NOR es el ●
+  const marcas = (orden, color, otro) => {
     const pos = {}; orden.forEach((i, k) => pos[i] = k + 1);
+    const posB = {}; (otro || []).forEach((i, k) => posB[i] = k + 1);
     return L.layerGroup(R.pts.map((p, i) => {
-      const cls = i === 0 ? 'leaflet-div-icon-num' : (p.approx ? 'leaflet-div-icon-num approx' : 'leaflet-div-icon-num');
-      const icon = L.divIcon({className: '', html: `<div class="${cls}">${i === 0 ? '●' : pos[i]}</div>`, iconSize: [22, 22], iconAnchor: [11, 11]});
-      return L.marker([p.lat, p.lon], {icon, zIndexOffset: 1000}).bindPopup(`<b>${opEsc(p.cliente)}</b><br>${opEsc(p.direccion)}${i ? `<br>${pos[i]}° en este recorrido` : ''}`);
+      const cls = 'leaflet-div-icon-num' + (i && p.approx ? ' approx' : '');
+      const bg = i === 0 ? '#000' : (p.approx ? '' : color);
+      const icon = L.divIcon({className: '', html: `<div class="${cls}" style="${bg ? 'background:' + bg : ''}">${i === 0 ? '●' : pos[i]}</div>`, iconSize: [22, 22], iconAnchor: [11, 11]});
+      const txt = i === 0 ? '<br>Salida' : `<br>${pos[i]}° en este recorrido${otro ? ` (${posB[i]}° en el del link)` : ''}`;
+      return L.marker([p.lat, p.lon], {icon, zIndexOffset: 1000}).bindPopup(`<b>${opEsc(p.cliente)}</b><br>${opEsc(p.direccion)}${txt}`);
     }));
   };
-  const mA = marcas(R.actual), mO = marcas(R.opt).addTo(map);
-  st.textContent = 'Trazando los dos recorridos por calle...';
-  const [ga, go] = [await fetchOsrmRoute(seqA.map(P)), await fetchOsrmRoute(seqO.map(P))];
-  const lo = L.polyline(go || seqO.map(i => [P(i).lat, P(i).lon]), {color: '#000', weight: 5, opacity: 0.7}).addTo(map);
-  const la = L.polyline(ga || seqA.map(i => [P(i).lat, P(i).lon]), {color: '#D93025', weight: 3, opacity: 0.9, dashArray: '6,8'}).addTo(map);
-  encuadrar(lo.getBounds());
-  const nomA = R.origen === 'maps' ? 'como venía en el link de Maps' : (R.origen === 'lista' ? 'en el orden de la lista' : 'como figura en la hoja de ruta');
-  const aviso = (ga && go) ? '' : ' No se pudo trazar por calle: se muestran líneas rectas.';
-  const ver = v => {
-    const conA = v !== 'opt', conO = v !== 'actual';
-    [[la, conA], [lo, conO]].forEach(([l, on]) => on ? l.addTo(map) : map.removeLayer(l));
-    if(v === 'actual'){ map.removeLayer(mO); mA.addTo(map); } else { map.removeLayer(mA); mO.addTo(map); }
-    if(conA && conO) la.bringToFront();
-    st.textContent = (v === 'ambos' ? `Rojo punteado: ${nomA}. Negro: orden sugerido. Los números son el orden sugerido.`
-      : v === 'actual' ? `Rojo punteado: ${nomA} (${opFmt(R.kmA,1)} km). Los números son ese orden.`
-      : `Negro: orden sugerido (${opFmt(R.kmO,1)} km). Los números son el orden sugerido.`) + aviso;
-    document.querySelectorAll('#opVer button').forEach(b => b.classList.toggle('on', b.dataset.v === v));
-  };
-  document.querySelectorAll('#opVer button').forEach(b => b.addEventListener('click', () => ver(b.dataset.v)));
-  ver('ambos');
+  marcas(R.actual, OP_ROJO).addTo(A.map);
+  marcas(R.opt, OP_AZUL).addTo(O.map);
+  stA.textContent = stO.textContent = 'Trazando el recorrido por calle...';
+  const ga = await fetchOsrmRoute(seqA.map(P)), go = await fetchOsrmRoute(seqO.map(P));
+  const lineaA = () => L.polyline(ga || seqA.map(i => [P(i).lat, P(i).lon]), {color: OP_ROJO, weight: 4, opacity: 0.85});
+  const lineaO = () => L.polyline(go || seqO.map(i => [P(i).lat, P(i).lon]), {color: OP_AZUL, weight: 5, opacity: 0.8});
+  const la = lineaA().addTo(A.map), lo = lineaO().addTo(O.map);
+  A.encuadrar(la.getBounds().extend(bPts)); O.encuadrar(lo.getBounds().extend(bPts));
+  const aviso = n => n ? '' : ' No se pudo trazar por calle: se ven líneas rectas.';
+  stA.textContent = `Rojo: ${R.origen === 'maps' ? 'como venía en el link' : (R.origen === 'lista' ? 'en el orden de la lista' : 'como figura en la hoja de ruta')}. ● es NOR.` + aviso(ga);
+  stO.textContent = 'Azul: orden sugerido. ● es NOR.' + aviso(go);
+  // Mapa con los dos juntos, a pedido
+  const btn = document.getElementById('opJuntos'), wrap = document.getElementById('opMapJWrap');
+  if(!btn || !wrap) return;
+  btn.addEventListener('click', () => {
+    const abierto = wrap.classList.toggle('open');
+    btn.classList.toggle('on', abierto);
+    btn.textContent = abierto ? 'Ocultar el mapa con los dos juntos' : 'Ver los dos en un mismo mapa';
+    if(!abierto) return;
+    const J = opMapaBase('opMapJ'); if(!J) return;
+    lineaO().addTo(J.map);
+    const lj = L.polyline(ga || seqA.map(i => [P(i).lat, P(i).lon]), {color: OP_ROJO, weight: 3, opacity: 0.95, dashArray: '6,8'}).addTo(J.map);
+    marcas(R.opt, OP_AZUL, R.actual).addTo(J.map);
+    J.encuadrar(lj.getBounds().extend(bPts));
+    document.getElementById('opMapStatusJ').textContent = 'Rojo punteado: el del link. Azul: orden sugerido. Los números son el orden sugerido (tocá una parada para ver los dos).' + aviso(ga && go);
+  });
 }
 
 function renderOptimizar(main){
