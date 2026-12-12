@@ -10,6 +10,12 @@ Direccion, Localidad, Nro De Remito, Nro Reparto, Kilos. Tiene que arrancar a pr
 anterior (historial de años previos) se conserva.
 
 Escribe datos.js (los datos que carga index.html). La página no se toca.
+
+Las rutas típicas (patrones) también salen del Excel: se juntan los repartos de cada chofer que
+llevan los mismos clientes o van a las mismas localidades. El Excel no trae el orden de las paradas,
+así que el orden de cada ruta típica es aproximado: por localidad, en el lugar que solían ocupar en
+las hojas de ruta en PDF. Esas hojas (con su orden real) se guardan aparte en DATA.hojas_ruta y las
+sigue usando "Optimizar ruta" para comparar contra el orden original.
 """
 import json
 import math
@@ -32,6 +38,8 @@ SUFIJOS = {'SRL', 'S', 'R', 'L', 'SA', 'SAS', 'A', 'SH', 'SC', 'LTDA', 'SOCIEDAD
 HIST_MAX = 40          # visitas que se guardan por cliente para el historial
 VENTANA_DIAS = 112     # "Armar el día": últimas 16 semanas
 VIDA_MEDIA = 42        # los repartos de hace 6 semanas pesan la mitad
+PARECIDO = 0.35        # rutas típicas: qué tan parecido tiene que ser un reparto para sumarse a una ruta
+MIN_REPARTOS = 2       # rutas típicas: se guardan las que se repitieron al menos estas veces
 
 
 def sin_acentos(s):
@@ -102,6 +110,136 @@ def fmt_fecha(d):
 
 def parse_fecha(s):
     return datetime.strptime(s, '%d/%m/%y')
+
+
+def loc_grupo(s):
+    """Localidad unificada para agrupar repartos (CABA y José C. Paz se escriben de muchas formas)."""
+    t = norm_loc(s) if s else ''
+    if not t or t in ('#N/D', 'N/D'):
+        return ''
+    if re.search(r'AUTON|CAPITAL FED|^CABA|^BUENOS AIRES$|^BS\.? ?AS\.?$|^CIUDAD DE BUENOS AIRES', t):
+        return 'CABA'
+    if t.startswith('JOSE C'):
+        return 'JOSE C. PAZ'
+    return t.replace('GREGORIO DE LA FERRERE', 'GREGORIO DE LAFERRERE').replace(' SUCURSAL', '')
+
+
+def hojas_desde_patrones(DATA):
+    """Primera vez: las hojas de ruta en PDF (con el orden real de las paradas) pasan a DATA.hojas_ruta."""
+    if 'hojas_ruta' in DATA:
+        return
+    hojas, vistos = [], set()
+    for p in DATA.get('patrones', []):
+        for r in p.get('full_routes', []):
+            k = (p['trans'], r['fecha'], str(r['nro']))
+            if k in vistos:
+                continue
+            vistos.add(k)
+            hojas.append({'chofer': p['trans'], 'zona': p.get('zona', ''), 'fecha': r['fecha'], 'nro': str(r['nro']),
+                          'paradas': r['paradas']})
+    hojas.sort(key=lambda h: parse_fecha(h['fecha']), reverse=True)
+    DATA['hojas_ruta'] = hojas
+
+
+def posiciones_hojas(hojas):
+    """Lugar típico (0 = primera parada, 1 = última) de cada cliente y de cada localidad en las hojas de ruta."""
+    pc, pl = defaultdict(list), defaultdict(list)
+    for h in hojas:
+        ps = h['paradas']
+        if len(ps) < 3:
+            continue
+        for k, st in enumerate(ps):
+            r = k / (len(ps) - 1)
+            pc[clave_cliente(st['cliente'])].append(r)
+            d = st.get('direccion', '')
+            if ',' in d:
+                lg = loc_grupo(d.rsplit(',', 1)[1])
+                if lg:
+                    pl[lg].append(r)
+    med = lambda v: sum(v) / len(v)
+    return {k: med(v) for k, v in pc.items()}, {k: med(v) for k, v in pl.items()}
+
+
+def armar_patrones(par, DATA):
+    """Rutas típicas por chofer a partir de los repartos del Excel."""
+    hojas_desde_patrones(DATA)
+    pos_cli, pos_loc = posiciones_hojas(DATA['hojas_ruta'])
+    v = par[~par['chofer'].isin(NO_CHOFER) & (par['nro'] != '')].copy()
+    v['lg'] = v['loc'].map(loc_grupo)
+    v['dl'] = [', '.join(q for q in (d, l) if q) for d, l in zip(v['dir'], v['loc'])]
+    reps = []
+    for (ch, nro), g in v.groupby(['chofer', 'nro']):
+        reps.append({'ch': ch, 'nro': nro, 'f': g['fecha'].min(), 'cl': list(dict.fromkeys(g['cliente'])),
+                     'loc': Counter(g.drop_duplicates('cliente')['lg']), 'dl': dict(zip(g['cliente'], g['dl'])),
+                     'lgc': dict(zip(g['cliente'], g['lg']))})
+    reps.sort(key=lambda r: r['f'], reverse=True)
+    grupos = defaultdict(list)
+    for r in reps:
+        cl, mejor, ms = set(r['cl']), None, 0
+        tl = sum(r['loc'].values())
+        for c in grupos[r['ch']]:
+            ct = sum(c['loc'].values())
+            s1 = len(cl & c['cl']) / len(cl)
+            s2 = sum(n for l, n in r['loc'].items() if c['loc'][l] >= 0.08 * ct) / tl
+            s = 0.6 * s1 + 0.4 * s2
+            if s > ms:
+                ms, mejor = s, c
+        if mejor and ms >= PARECIDO:
+            mejor['r'].append(r)
+            mejor['cl'] |= cl
+            mejor['loc'].update(r['loc'])
+        else:
+            grupos[r['ch']].append({'r': [r], 'cl': set(cl), 'loc': Counter(r['loc'])})
+
+    patrones = []
+    for ch, gs in grupos.items():
+        for g in gs:
+            rs = sorted(g['r'], key=lambda r: r['f'])
+            if len(rs) < MIN_REPARTOS:
+                continue
+            veces, dls, lgs = Counter(), defaultdict(list), {}
+            for r in rs:
+                for c in r['cl']:
+                    veces[c] += 1
+                    dls[c].append(r['dl'][c])
+                    lgs[c] = r['lgc'][c] or lgs.get(c, '')
+            tot = sum(g['loc'].values())
+            nombres = [titulo(l) for l, n in g['loc'].most_common() if l and n >= 0.1 * tot][:3]
+            zona = ' · '.join(nombres) or 'Sin localidad'
+            # orden aproximado: localidades y clientes en el lugar que solían ocupar en las hojas de ruta
+            por_loc = defaultdict(list)
+            for c in veces:
+                por_loc[lgs[c]].append(c)
+            def clave_loc(l):
+                cs = [pos_cli[clave_cliente(c)] for c in por_loc[l] if clave_cliente(c) in pos_cli]
+                if cs:
+                    return sum(cs) / len(cs)
+                return pos_loc.get(l, 2.0)
+            orden = []
+            for l in sorted(por_loc, key=lambda l: (clave_loc(l), -sum(veces[c] for c in por_loc[l]))):
+                kl = clave_loc(l)
+                orden += sorted(por_loc[l], key=lambda c: (pos_cli.get(clave_cliente(c), kl), -veces[c], c))
+            idx = {c: i for i, c in enumerate(orden)}
+            cl = [[c, Counter(dls[c][-20:]).most_common(1)[0][0], veces[c]] for c in orden]
+            minimo = max(2, math.ceil(0.15 * len(rs))) if len(rs) >= 4 else 1
+            if sum(1 for c in cl if c[2] >= minimo) < 3:
+                minimo = sorted((c[2] for c in cl), reverse=True)[min(2, len(cl) - 1)]
+            patrones.append({'trans': ch, 'zona': zona, 'n': len(rs), 'min': minimo, 'cl': cl,
+                             'fr': [[fmt_fecha(r['f']), r['nro'], sorted(idx[c] for c in r['cl'])] for r in rs]})
+    patrones.sort(key=lambda p: (p['trans'], -p['n']))
+    DATA['patrones'] = patrones
+
+    choferes = []
+    for ch, g in v.groupby('chofer'):
+        lc = Counter(g['lg'])
+        choferes.append({'nombre': ch, 'zonas': [titulo(l) for l, _ in lc.most_common() if l][:4],
+                         'total_repartos': int(g['nro'].nunique()), 'dias_activos': int(g['fecha'].nunique())})
+    DATA['choferes'] = sorted(choferes, key=lambda c: -c['total_repartos'])
+
+    # direcciones y clientes del año, para marcar clientes nuevos en "Optimizar ruta"
+    dirs = sorted({d for d in par['dir'] if d})
+    DATA['dirs_anio'] = dirs
+    DATA['clientes_anio'] = sorted({clave_cliente(c) for c in par['cliente']})
 
 
 def leer_datos_actuales():
@@ -242,13 +380,15 @@ def main(xlsx):
                          for c, r in tc.iterrows()]
 
     DATA['hasta'] = f'{fin:%d/%m/%Y}'
+    armar_patrones(par, DATA)
     PLAN = armar_plan(par, PLAN, fin)
 
     DATOS.write_text('// Datos del Buscador de Repartos NOR. Se generan con tools/actualizar_datos.py; no editar a mano.\n'
                      'window.DATA = ' + json.dumps(DATA, ensure_ascii=False, separators=(',', ':')) + ';\n'
                      'window.PLAN_DIA = ' + json.dumps(PLAN, ensure_ascii=False, separators=(',', ':')) + ';\n',
                      encoding='utf8')
-    print(f'Listo: {len(par)} paradas del {inicio:%d/%m/%Y} al {fin:%d/%m/%Y}, {len(tot)} clientes. '
+    print(f'Listo: {len(par)} paradas del {inicio:%d/%m/%Y} al {fin:%d/%m/%Y}, {len(tot)} clientes, '
+          f'{len(DATA["patrones"])} rutas típicas. '
           f'datos.js = {DATOS.stat().st_size / 1e6:.1f} MB')
 
 

@@ -521,6 +521,8 @@
   .op-mini.o .n{background:#1A73E8;}
   .op-mini li.g .n{background:#9AA0A6;}
   .op-mini small{color:var(--text-muted);}
+  .op-nuevo{display:inline-block;background:#FEF3E2;color:#B45309;border:1px solid #F5C77E;border-radius:9px;padding:0 6px;font-size:10.5px;font-weight:700;line-height:16px;vertical-align:1px;}
+  .op-nuevos{margin:10px 0;font-size:13.5px;line-height:1.5;background:#FEF3E2;border-color:#F5C77E;color:#7A3E06;}
   a.op-todo{display:block;background:#fff;padding:3px 8px;font-size:12px;font-weight:600;color:#111;text-decoration:none;line-height:20px;}
   .op-maptit i{display:inline-block;width:20px;height:0;vertical-align:middle;margin-right:6px;}
   .op-maptit i.a{border-top:4px solid #D93025;}
@@ -598,10 +600,10 @@
   <div class="modal-box" id="modalBox"></div>
 </div>
 
-<script src="datos.js?v=20261212o" onerror="document.body.insertAdjacentHTML('afterbegin','<p style=&quot;padding:16px;background:#fee;color:#900;font:15px sans-serif;&quot;>No se pudieron cargar los datos. Recargá la página.</p>')"></script>
+<script src="datos.js?v=20261212p" onerror="document.body.insertAdjacentHTML('afterbegin','<p style=&quot;padding:16px;background:#fee;color:#900;font:15px sans-serif;&quot;>No se pudieron cargar los datos. Recargá la página.</p>')"></script>
 <script>
 // Si el celular muestra una copia vieja de la página, se recarga sola con la versión nueva
-const APP_VER = '20261212o';
+const APP_VER = '20261212p';
 (function(){
   try{
     fetch(location.pathname + '?nc=' + Date.now(), {cache: 'no-store'}).then(r => r.ok ? r.text() : '').then(t => {
@@ -615,6 +617,16 @@ const APP_VER = '20261212o';
   }catch(e){}
 })();
 const DATA = window.DATA;
+// Las rutas típicas vienen compactas en datos.js (salen del Excel de repartos del año): se arman acá
+// con la misma forma que usa el resto de la página.
+(DATA.patrones || []).forEach(p => {
+  if(!p.cl) return;
+  p.ordered_clients = p.cl.filter(c => c[2] >= p.min).map(c => ({cliente: c[0], direccion: c[1], veces: c[2]}));
+  p.all_clients_search = p.cl.map(c => c[0] + ' — ' + c[1]);
+  p.full_routes = p.fr.map(r => ({fecha: r[0], nro: r[1], paradas: r[2].map(i => ({cliente: p.cl[i][0], direccion: p.cl[i][1]}))}));
+  p.fechas = p.full_routes.map(r => r.fecha);
+  p.otros = p.cl.length - p.ordered_clients.length;
+});
 
 let state = {
   driver: null,
@@ -781,6 +793,19 @@ function loadCorrections(){
 function displayAddressFor(cliente, direccionOriginal){
   const corr = CORRECTIONS[cliente];
   return (corr && corr.direccion) ? corr.direccion : (direccionOriginal || '');
+}
+
+// Copia texto al portapapeles (con plan B para navegadores que no dejan usar el portapapeles directo)
+function copiarTexto(txt, okMsg){
+  const ok = () => showToast(okMsg || 'Copiado', 'success');
+  const planB = () => {
+    try{
+      const ta = document.createElement('textarea'); ta.value = txt; ta.style.position = 'fixed'; ta.style.opacity = '0';
+      document.body.appendChild(ta); ta.select(); const r = document.execCommand('copy'); ta.remove();
+      r ? ok() : showToast('No se pudo copiar', 'error');
+    }catch(e){ showToast('No se pudo copiar', 'error'); }
+  };
+  try{ navigator.clipboard.writeText(txt).then(ok, planB); }catch(e){ planB(); }
 }
 
 function showToast(msg, type){
@@ -1189,11 +1214,12 @@ function renderRouteDetail(main, p){
         </div>
         <button class="back-btn" id="backBtn">← Volver a patrones</button>
       </div>
-      <div class="rd-meta">Repetido <span>${p.n}</span> veces · <span>${p.ordered_clients.length}</span> clientes distintos en total · ${esc(p.fechas[0])} → ${esc(p.fechas[p.fechas.length-1])}</div>
-      <div class="empty-state" style="padding:6px 0;font-size:12px;">Este es el reparto probable armado con todos los clientes que aparecieron alguna vez en este patrón. Tildá los que correspondan hoy comparando con las boletas físicas; el link del mapa se arma solo con los tildados. Tocá "X/N veces" en cualquier parada para ver en qué fechas apareció.</div>
+      <div class="rd-meta">Salió <span>${p.n}</span> veces · <span>${p.ordered_clients.length}</span> clientes habituales${p.otros ? ` (y ${p.otros} que fueron pocas veces)` : ''} · ${esc(p.fechas[0])} → ${esc(p.fechas[p.fechas.length-1])}</div>
+      <div class="empty-state" style="padding:6px 0;font-size:12px;">${p.cl ? 'Sale de los repartos del año (Excel del sistema). Están los clientes que van seguido en esta ruta. El Excel no trae el orden de las paradas: el orden es aproximado, por localidad y como solían ir en las hojas de ruta.' : 'Este es el reparto probable armado con todos los clientes que aparecieron alguna vez en este patrón.'} Tildá los que correspondan hoy comparando con las boletas físicas; el link del mapa se arma solo con los tildados. Tocá "X/N veces" en cualquier parada para ver en qué repartos apareció.</div>
       <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:10px 0 14px;">
         <a id="rdMapLink" href="#" target="_blank" rel="noopener" class="back-btn" style="text-decoration:none;display:inline-block;">🗺 Ver en el mapa los seleccionados</a>
         <span id="rdCount" style="font-size:12px;color:var(--muted,#888);"></span>
+        <button class="back-btn" id="rdWa" type="button">Copiar para WhatsApp</button>
         <a id="rdSelAll" style="font-size:12px;cursor:pointer;text-decoration:underline;">Todos</a>
         <a id="rdSelNone" style="font-size:12px;cursor:pointer;text-decoration:underline;">Ninguno</a>
       </div>
@@ -1262,6 +1288,15 @@ function renderRouteDetail(main, p){
     updateRdMapLink();
   });
   updateRdMapLink();
+  document.getElementById('rdWa').addEventListener('click', () => {
+    const chosen = p.ordered_clients.filter((_,i) => rdSelection.has(i));
+    if(!chosen.length){ showToast('Elegí al menos un cliente', 'error'); return; }
+    const mapInfo = buildMapsUrl(chosen);
+    const txt = [`*${p.trans} · ${p.zona}*`, `${chosen.length} paradas`, `Salida: NOR LOGÍSTICA — ${OP_DEPO_TXT}`,
+      ...chosen.map((c, k) => `${k+1}. ${c.cliente} — ${displayAddressFor(c.cliente, c.direccion)}`),
+      ...(mapInfo ? ['', `Mapa${mapInfo.truncated ? ' (primeras 11)' : ''}: ${mapInfo.url}`] : [])].join('\n');
+    copiarTexto(txt, 'Copiado: pegalo en WhatsApp');
+  });
 
   main.querySelectorAll('.stop-cliente').forEach(el => {
     el.addEventListener('click', () => {
@@ -1291,8 +1326,8 @@ function renderRouteDetail(main, p){
         .filter(r => r.paradas.some(par => par.cliente === cliente))
         .map(r => ({fecha: r.fecha, nro: r.nro}));
       box.innerHTML = occ.length ? (
-        `<div style="font-weight:600;margin-bottom:4px;">Apareció en ${occ.length} hoja(s) de ruta:</div>` +
-        occ.map(o => `<div>· ${esc(o.fecha)} — hoja de ruta #${esc(String(o.nro))}</div>`).join('')
+        `<div style="font-weight:600;margin-bottom:4px;">Apareció en ${occ.length} reparto(s):</div>` +
+        occ.slice().reverse().map(o => `<div>· ${esc(o.fecha)} — reparto ${esc(String(o.nro))}</div>`).join('')
       ) : '<div>No encontré el detalle de fechas para este cliente.</div>';
       box.style.display = 'block';
       if(arrow) arrow.textContent = '▾';
@@ -1989,15 +2024,17 @@ const OP_CAMIONES = [
 const opEsc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const opFmt = (n, d=0) => Number(n).toLocaleString('es-AR', {minimumFractionDigits:d, maximumFractionDigits:d});
 
-// Todos los repartos reales (hojas de ruta) agrupados por chofer, más recientes primero
+// Todos los repartos reales de las hojas de ruta en PDF (son los que traen el orden de las paradas),
+// agrupados por chofer, más recientes primero
 const OP_REPARTOS = (() => {
   const out = []; const vistos = new Set();
-  DATA.patrones.forEach(p => (p.full_routes || []).forEach(r => {
-    const key = p.trans + '|' + r.fecha + '|' + r.nro;
+  const hojas = DATA.hojas_ruta || DATA.patrones.flatMap(p => (p.full_routes || []).map(r => ({...r, chofer: p.trans, zona: p.zona})));
+  hojas.forEach(r => {
+    const key = r.chofer + '|' + r.fecha + '|' + r.nro;
     if(vistos.has(key)) return; vistos.add(key);
     const [d,m,y] = r.fecha.split('/').map(Number);
-    out.push({key, chofer: p.trans, zona: p.zona || '', fecha: r.fecha, nro: r.nro, ord: (2000+y)*10000 + m*100 + d, paradas: r.paradas});
-  }));
+    out.push({key, chofer: r.chofer, zona: r.zona || '', fecha: r.fecha, nro: r.nro, ord: (2000+y)*10000 + m*100 + d, paradas: r.paradas});
+  });
   out.sort((a,b) => b.ord - a.ord);
   return out;
 })();
@@ -2370,6 +2407,63 @@ function opPartesSug(opt, partes, volver, M){
   return opTramos(partes.map(q => { const g = opt.slice(k, k + q.paradas.length); k += q.paradas.length; return g; }), volver, M);
 }
 
+// ---------- Cliente nuevo: parada que no aparece en ningún reparto del año (datos.js) ----------
+const OP_SUFIJOS = new Set(['SRL','S','R','L','SA','SAS','A','SH','SC','LTDA','SOCIEDAD','ANONIMA']);
+function opClaveCliente(n){
+  const t = _stripAccents(String(n || '').toUpperCase()).replace(/[^A-Z0-9]+/g, ' ').trim().split(' ').filter(Boolean);
+  while(t.length > 1 && OP_SUFIJOS.has(t[t.length - 1])) t.pop();
+  return t.join(' ');
+}
+let OP_IDX_ANIO = null;
+function opIdxAnio(){
+  if(OP_IDX_ANIO) return OP_IDX_ANIO;
+  const porNum = new Map();
+  (DATA.dirs_anio || []).forEach(d => {
+    const {words, num} = addrSigParts(d.split(/[,/]/)[0]);
+    if(!num || !words.length) return;
+    if(!porNum.has(num)) porNum.set(num, []);
+    porNum.get(num).push(words);
+  });
+  OP_IDX_ANIO = {porNum, cli: new Set(DATA.clientes_anio || [])};
+  return OP_IDX_ANIO;
+}
+// true: no figura en los repartos del año · false: sí figura · null: no se puede saber (ej. solo coordenadas)
+function opEsNuevo(p){
+  if(!DATA.dirs_anio) return null;
+  const I = opIdxAnio();
+  if(p.cliente && I.cli.has(opClaveCliente(p.cliente))) return false;
+  const calle = String(p.direccion || '').split(/[,/]/)[0];
+  if(/^\s*-?\d+(\.\d+)?\s*$/.test(calle)) return null;
+  const {words, num} = addrSigParts(calle);
+  if(!num || !words.length) return null;
+  return !(I.porNum.get(num) || []).some(w => addrSigMatch(words, num, w, num));
+}
+
+// Texto del reparto para pegar en WhatsApp (sug = orden sugerido; si no, el orden original)
+function opTextoWa(R, sug){
+  const etq = sug ? 'Orden sugerido' : {hoja: 'Según hoja de ruta', maps: 'Según el link de Maps', lista: 'Según la lista'}[R.origen || 'hoja'];
+  const orden = sug ? R.opt : R.actual, km = sug ? R.kmO : R.kmA, partes = sug ? R.partesO : R.partes;
+  const lin = [`*${R.titulo}*`, `${etq} · ${orden.length} paradas · ${opFmt(km,1)} km`, `Salida: NOR LOGÍSTICA — ${OP_DEPO_TXT}`];
+  const fila = (i, k) => `${k+1}. ${R.pts[i].cliente} — ${R.pts[i].direccion}${R.pts[i].nuevo ? ' (cliente nuevo)' : ''}`;
+  if(partes && partes.length > 1){
+    let k = 0;
+    partes.forEach(q => {
+      lin.push('', `*Parte ${q.n}* · ${q.paradas.length} parada${q.paradas.length === 1 ? '' : 's'} · ${opFmt(q.km,1)} km`);
+      q.paradas.forEach(i => lin.push(fila(i, k++)));
+      if(R.volver && q.n === partes.length) lin.push(`Vuelta: NOR LOGÍSTICA — ${OP_DEPO_TXT}`);
+      const ls = opMapsLinksSeq(R.pts, q.seq);
+      ls.forEach((u, j) => lin.push(`Mapa parte ${q.n}${ls.length > 1 ? ` (${j+1} de ${ls.length})` : ''}: ${u}`));
+    });
+  } else {
+    orden.forEach((i, k) => lin.push(fila(i, k)));
+    if(R.volver) lin.push(`Vuelta: NOR LOGÍSTICA — ${OP_DEPO_TXT}`);
+    const ls = opMapsLinks(R.pts, orden, R.volver);
+    lin.push('');
+    ls.forEach((u, j) => lin.push(`Mapa${ls.length > 1 ? ` (${j+1} de ${ls.length})` : ''}: ${u}`));
+  }
+  return lin.join('\n');
+}
+
 async function opAnalizar(){
   let paradas = [], titulo = '';
   if(opS.modo === 'hoja'){
@@ -2416,6 +2510,7 @@ async function opAnalizar(){
     else perdidas.push(lista[i]);
   }
   if(pts.length < 3){ opS.running = false; showToast('No pude ubicar suficientes direcciones', 'error'); renderAll(); return; }
+  pts.forEach((p, i) => { if(i) p.nuevo = opEsNuevo(p) === true; });
   if(st) st.textContent = 'Calculando distancias por calle...';
   const {M, calles} = await opMatriz(pts);
   const actual = pts.slice(1).map((_, i) => i + 1);
@@ -2427,7 +2522,7 @@ async function opAnalizar(){
     titulo, pts, actual, opt, calles, perdidas, volver: opS.volver, lejosACerca: opS.lejosACerca, reglaOpt: optR.regla, kmRegla: optR.kmRegla,
     ext: opExtremos(M, actual), kmDepo: pts.map((_, i) => M[0][i]), origen: opS.modo === 'hoja' ? 'hoja' : (opS.modo === 'maps' ? 'maps' : 'lista'),
     kmA, kmO, crA: opCruces(pts, actual, opS.volver), crO: opCruces(pts, opt, opS.volver),
-    aprox: pts.filter(p => p.approx).length, georef: pts.filter(p => p.fuente === 'georef').length,
+    aprox: pts.filter(p => p.approx).length, nuevos: pts.filter(p => p.nuevo).length, georef: pts.filter(p => p.fuente === 'georef').length,
     partes: opPartes(pts, actual, opS.volver, M), lect
   };
   opS.res.partesO = opPartesSug(opt, opS.res.partes, opS.volver, M);
@@ -2459,7 +2554,7 @@ function opResultadoHTML(R){
   const etq = {hoja: 'Según hoja de ruta', maps: 'Según el link de Maps', lista: 'Orden de la lista'}[R.origen || 'hoja'];
   const fila = (i, k, otra) => {
     const p = R.pts[i];
-    return `<li><span class="ad-n">${k+1}</span><span><b>${opEsc(p.cliente)}</b><small>${opEsc(p.direccion)}${p.approx ? ' · <i>ubicación aproximada</i>' : ''}${otra ? ` · antes iba ${otra}°` : ''}</small></span></li>`;
+    return `<li><span class="ad-n">${k+1}</span><span><b>${opEsc(p.cliente)}</b>${p.nuevo ? ' <span class="op-nuevo">Nuevo</span>' : ''}<small>${opEsc(p.direccion)}${p.approx ? ' · <i>ubicación aproximada</i>' : ''}${otra ? ` · antes iba ${otra}°` : ''}</small></span></li>`;
   };
   const posHoja = {}; R.actual.forEach((i, k) => posHoja[i] = k + 1);
   const depo = t => `<li class="op-depo"><span class="ad-n">●</span><span><b>${t}: NOR LOGÍSTICA (depósito)</b><small>${OP_DEPO_TXT}</small></span></li>`;
@@ -2470,7 +2565,7 @@ function opResultadoHTML(R){
   // Lista corta debajo de cada mapa, con los mismos números que el mapa
   const mini = (orden, solo, desde, cls = 'a') => {
     const pos = {}; orden.forEach((i, k) => pos[i] = k + 1);
-    const it = (i, gris) => `<li${gris ? ' class="g"' : ''}><span class="n">${pos[i]}</span><span><b>${opEsc(R.pts[i].cliente)}</b> <small>${opEsc(R.pts[i].direccion)}${gris ? ' · última de la parte anterior' : ''}</small></span></li>`;
+    const it = (i, gris) => `<li${gris ? ' class="g"' : ''}><span class="n">${pos[i]}</span><span><b>${opEsc(R.pts[i].cliente)}</b>${!gris && R.pts[i].nuevo ? ' <span class="op-nuevo">Nuevo</span>' : ''} <small>${opEsc(R.pts[i].direccion)}${gris ? ' · última de la parte anterior' : ''}</small></span></li>`;
     const ids = solo || orden;
     return `<ol class="op-mini ${cls}">${desde ? it(desde, true) : `<li class="g"><span class="n">●</span><span><b>Salida: NOR</b></span></li>`}${ids.map(i => it(i)).join('')}</ol>`;
   };
@@ -2487,6 +2582,7 @@ function opResultadoHTML(R){
       const extra = (rp || ce) ? `; el link traía ${tr}${rp ? `, ${rp} ya estaban en la parte anterior` : ''}${ce ? `, ${ce} eran NOR` : ''}` : '';
       return `parte ${q.n}: ${q.paradas.length}${extra}`;
     }).join(' · ')})` : ''}${R.georef ? ` (${R.georef} con el buscador de direcciones del gobierno)` : ''}${R.volver ? ', con vuelta al depósito' : ', sin vuelta al depósito (termina en la última parada)'}. ${R.calles ? 'Km medidos por calle (OSRM).' : 'No se pudo medir por calle: km estimados en línea recta × 1,35.'} Gasoil: ${camion}, ${opFmt(opS.consumo,1)} L cada 100 km, a $${opFmt(opS.precioLitro)} el litro (consumo estimado: cambialo por el real de cada camión). ${R.lejosACerca && R.reglaOpt !== false ? 'El orden sugerido arranca por el cliente más lejano al depósito y termina en el más cercano. ' : ''}Los cruces se cuentan sobre el mapa en línea recta.${R.aprox ? ` ${R.aprox} dirección(es) ubicadas de forma aproximada: revisalas en “Direcciones a revisar”.` : ''}</p>
+    ${R.nuevos ? `<div class="ad-load op-nuevos"><span class="op-nuevo">Nuevo</span> ${R.nuevos === 1 ? '1 parada no figura' : R.nuevos + ' paradas no figuran'} en ningún reparto del año (desde el 1/1, por cliente y dirección): ${R.pts.filter(p => p.nuevo).map(p => `<b>${opEsc(p.cliente)}</b>`).join(', ')}. Conviene confirmar la dirección antes de salir.</div>` : ''}
     ${opAvisoRegla(R)}
     ${R.lejosACerca && R.reglaOpt === false && R.kmRegla != null ? `<div class="ad-load w op-aviso">⚠ <b>El orden sugerido no cumple la regla.</b> Arrancando por el más lejano y terminando en el más cercano daba ${opFmt(R.kmRegla,1)} km, más que el recorrido ${R.origen === 'maps' ? 'del link' : (R.origen === 'lista' ? 'de la lista' : 'de la hoja de ruta')}. Te muestro el más corto que encontré.</div>` : ''}
     ${R.opt.join(',') === R.actual.join(',') ? `<div class="ad-load op-ok">✔ Probé otros órdenes saliendo de NOR${R.lejosACerca && R.reglaOpt !== false ? ' y respetando la regla' : ''}, y el recorrido ${R.origen === 'maps' ? 'del link' : (R.origen === 'lista' ? 'de la lista' : 'de la hoja de ruta')} ya es el más corto que encontré.</div>` : ''}
@@ -2498,10 +2594,10 @@ function opResultadoHTML(R){
     <div class="embed-map-wrap" id="opMapJWrap"><div class="embed-map-canvas" id="opMapJ" style="height:420px;"></div><div class="embed-map-status" id="opMapStatusJ">Cargando mapa...</div></div>
     <div class="op-cols">
       <div class="ad-panel"><div class="ad-sub">${etqA} · ${opFmt(R.kmA,1)} km</div>
-        <div class="ad-row op-btns">${botones(linksA, 'ad-ghost')}</div>
+        <div class="ad-row op-btns">${botones(linksA, 'ad-ghost')}<button class="ad-ghost" id="opWaA">Copiar para WhatsApp</button></div>
         <ol class="op-list">${lista(R.actual.map((i,k) => (R.partes && k && R.pts[i].parte !== R.pts[R.actual[k-1]].parte ? `<li class="op-parte">Parte ${R.partes.findIndex(q => q.paradas.includes(i)) + 1}</li>` : '') + fila(i, k)).join(''))}</ol></div>
       <div class="ad-panel"><div class="ad-sub">Orden sugerido · ${opFmt(R.kmO,1)} km</div>
-        <div class="ad-row op-btns">${botones(links, 'ad-primary')}<button class="ad-ghost" id="opCopy">Copiar orden sugerido</button></div>
+        <div class="ad-row op-btns">${botones(links, 'ad-primary')}<button class="ad-ghost" id="opWaO">Copiar para WhatsApp</button></div>
         <ol class="op-list">${lista(R.opt.map((i,k) => fila(i, k, posHoja[i] !== k + 1 ? posHoja[i] : null)).join(''))}</ol></div>
     </div>`;
 }
@@ -2606,7 +2702,7 @@ function renderOptimizar(main){
     : opS.modo === 'hoja' ? `
       <label><b>Chofer</b>
         <select id="opChofer"><option value="">Elegí un chofer...</option>${OP_CHOFERES.map(c => `<option ${c === opS.chofer ? 'selected' : ''}>${opEsc(c)}</option>`).join('')}</select></label>
-      <label><b>Reparto</b>
+      <label><b>Reparto</b> (de las hojas de ruta en PDF, hasta junio: son las que traen el orden de las paradas)
         <select id="opReparto" ${reps.length ? '' : 'disabled'}>${reps.map(r => `<option value="${opEsc(r.key)}" ${r.key === opS.reparto ? 'selected' : ''}>${opEsc(r.fecha)} · Rto ${opEsc(r.nro)} · ${opEsc(r.zona)} · ${r.paradas.length} paradas</option>`).join('')}</select></label>`
     : `<label><b>Pegá las paradas en el orden en que salen</b>, una por línea: <code>CLIENTE — DIRECCIÓN, LOCALIDAD</code> (o solo la dirección).
         <textarea id="opTexto" placeholder="Ejemplo:&#10;BANYLAC SRL — ARTURO ILLIA 9809, JOSE C. PAZ&#10;LA ESTRELLA NORTE — AV. HIPOLITO YRIGOYEN 4391, JOSE C. PAZ">${opEsc(opS.texto)}</textarea></label>`;
@@ -2648,10 +2744,8 @@ function renderOptimizar(main){
   document.getElementById('opGo').addEventListener('click', () => { if(!opS.running) opAnalizar(); });
   if(opS.res){
     const R = opS.res;
-    document.getElementById('opCopy').addEventListener('click', () => {
-      const txt = [`Salida: NOR LOGÍSTICA — ${OP_DEPO_TXT}`, ...R.opt.map((i, k) => `${k+1}. ${R.pts[i].cliente} — ${R.pts[i].direccion}`), ...(R.volver ? [`Vuelta: NOR LOGÍSTICA — ${OP_DEPO_TXT}`] : [])].join('\n');
-      navigator.clipboard.writeText(txt).then(() => showToast('Orden copiado', 'success'), () => showToast('No se pudo copiar', 'error'));
-    });
+    document.getElementById('opWaO').addEventListener('click', () => copiarTexto(opTextoWa(R, true), 'Orden sugerido copiado: pegalo en WhatsApp'));
+    document.getElementById('opWaA').addEventListener('click', () => copiarTexto(opTextoWa(R, false), 'Recorrido copiado: pegalo en WhatsApp'));
     opDibujarMapa(R);
   }
 }

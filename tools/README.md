@@ -13,4 +13,10 @@ Después subir `datos.js` al repo. GitHub Pages publica solo en un par de minuto
 
 - Todo lo que hay desde el 1/1 del año del Excel se reemplaza; lo de años anteriores se conserva.
 - "Armar el día" usa las últimas 16 semanas del Excel, con más peso en las más nuevas.
-- Las rutas típicas y "Optimizar ruta" siguen saliendo de las hojas de ruta en PDF (el Excel no trae el orden de las paradas).
+- Las rutas típicas salen del Excel: se juntan los repartos de cada chofer que llevan los mismos clientes o van a las
+  mismas localidades (se guardan las que salieron 2 veces o más). Como el Excel no trae el orden de las paradas, el orden
+  es aproximado: por localidad, en el lugar que solían ocupar en las hojas de ruta en PDF.
+- Las hojas de ruta en PDF (hasta junio, con el orden real) quedan en `DATA.hojas_ruta` y las usa "Optimizar ruta"
+  para comparar contra el orden original.
+- También se guardan las direcciones y clientes del año, para marcar como "Nuevo" en "Optimizar ruta" las paradas que no
+  fueron nunca en el año.
