@@ -2224,38 +2224,66 @@ function opNombresLugar(o, out = []){
   }
   return out;
 }
+// Títulos que Georef no entiende abreviados ("CAP. DE FRAGATA MOYANO" → "MOYANO").
+const OP_TITULOS = /\b(CAP|CAPITAN|DE FRAGATA|FRAGATA|DE CORBETA|CORBETA|DE NAVIO|NAVIO|ALMTE|ALMIRANTE|GRAL|GENERAL|CNEL|CORONEL|TTE|TENIENTE|DR|DOCTOR|ING|INGENIERO|PTE|PRESIDENTE|CMTE|COMANDANTE|SGTO|SARGENTO|PBRO|PRESBITERO|MONS|MONSENOR|CDTE|COMODORO|BRIG|BRIGADIER|MTRO|MAESTRO|PROF|PROFESOR|[A-Z])\b\.?\s*/g;
+const opLocalidadCache = {};
+async function opLocalidad(loc){
+  if(opLocalidadCache[loc] !== undefined) return opLocalidadCache[loc];
+  let r = null;
+  try{
+    const url = `https://apis.datos.gob.ar/georef/api/localidades?nombre=${encodeURIComponent(loc)}&provincia=06&max=10&campos=nombre,centroide`;
+    const res = await fetch(url);
+    if(res.ok){
+      const data = await res.json();
+      const ls = (data.localidades || []).filter(l => l.centroide && l.centroide.lat != null)
+        .map(l => ({lat: +l.centroide.lat, lon: +l.centroide.lon}))
+        .sort((a, b) => kmDesdeDeposito(a) - kmDesdeDeposito(b));
+      if(ls.length && kmDesdeDeposito(ls[0]) <= KM_LEJOS) r = ls[0];
+    }
+  }catch(e){ r = null; }
+  opLocalidadCache[loc] = r;
+  return r;
+}
+async function opGeorefBuscar(calle, caba){
+  const clave = calle + '|' + (caba ? '02' : '06');
+  if(opGeorefCache[clave] !== undefined) return opGeorefCache[clave];
+  const url = `https://apis.datos.gob.ar/georef/api/direcciones?direccion=${encodeURIComponent(calle)}&provincia=${caba ? '02' : '06'}&max=30`;
+  const res = await fetch(url);
+  if(!res.ok) return null;
+  const data = await res.json();
+  const cands = (data.direcciones || []).filter(d => d.ubicacion && d.ubicacion.lat != null && d.ubicacion.lon != null)
+    .map(d => ({lat: +d.ubicacion.lat, lon: +d.ubicacion.lon, lugares: opNombresLugar(d)}));
+  opGeorefCache[clave] = cands;
+  return cands;
+}
 async function opGeoref(direccion, ref){
   if(opGeorefCaido) return null;
   const partes = direccion.split(',').map(x => x.trim()).filter(x => x && !/^argentina$/i.test(x));
   const iCalle = partes.findIndex(x => /\d/.test(x));
   if(iCalle < 0) return null;
-  const calle = partes[iCalle].replace(/\bN[°º]\.?\s*/gi, '').replace(/\bNRO\.?\s*/gi, '');
+  const calle = opNorm(partes[iCalle].replace(/\bN[°º]\.?\s*/gi, '').replace(/\bNRO\.?\s*/gi, ''));
   const loc = partes.length > iCalle + 1 ? opNorm(partes[partes.length - 1]) : '';
   const caba = /^(CABA|C A B A|CAPITAL FEDERAL|CIUDAD AUTONOMA DE BUENOS AIRES|CIUDAD DE BUENOS AIRES)$/.test(loc);
-  const clave = calle + '|' + loc;
-  let cands = opGeorefCache[clave];
-  if(cands === undefined){
-    try{
-      const url = `https://apis.datos.gob.ar/georef/api/direcciones?direccion=${encodeURIComponent(calle)}&provincia=${caba ? '02' : '06'}&max=30`;
-      const res = await fetch(url);
-      if(!res.ok) return null;
-      const data = await res.json();
-      cands = (data.direcciones || []).filter(d => d.ubicacion && d.ubicacion.lat != null && d.ubicacion.lon != null)
-        .map(d => ({lat: +d.ubicacion.lat, lon: +d.ubicacion.lon, lugares: opNombresLugar(d)}));
-      opGeorefCache[clave] = cands;
-    }catch(e){ opGeorefCaido = true; return null; }
+  const sinTitulos = calle.replace(OP_TITULOS, '').replace(/\s+/g, ' ').trim();
+  const variantes = [calle];
+  if(sinTitulos !== calle && /[A-Z]{3,}/.test(sinTitulos) && /\d/.test(sinTitulos)) variantes.push(sinTitulos);
+  // Centro de la localidad: la dirección tiene que caer cerca (las localidades cruzan límites de partido).
+  const centro = (loc && !caba) ? await opLocalidad(loc) : null;
+  const r = centro || ref || DEPOSITO_NOR, toR = x => x * Math.PI / 180;
+  const dist = c => Math.hypot(c.lat - r.lat, (c.lon - r.lon) * Math.cos(toR(r.lat))) * 111;
+  for(const v of variantes){
+    let cands;
+    try{ cands = await opGeorefBuscar(v, caba); }catch(e){ opGeorefCaido = true; return null; }
+    if(!cands || !cands.length) continue;
+    let elegidos = cands;
+    if(centro) elegidos = cands.filter(c => dist(c) <= 5);
+    else if(loc && !caba) elegidos = cands.filter(c => c.lugares.some(n => n === loc || (n.length > 3 && (n.includes(loc) || loc.includes(n)))));
+    if(!elegidos.length) continue; // la calle existe pero no en esa localidad
+    const mejor = elegidos.slice().sort((a, b) => dist(a) - dist(b))[0];
+    if(kmDesdeDeposito(mejor) > KM_LEJOS) continue;
+    return {lat: mejor.lat, lon: mejor.lon, approx: false, fuente: 'georef'};
   }
-  if(!cands.length) return null;
-  let elegidos = cands;
-  if(loc && !caba){
-    elegidos = cands.filter(c => c.lugares.some(n => n === loc || (n.length > 3 && (n.includes(loc) || loc.includes(n)))));
-    if(!elegidos.length) return null; // la calle existe pero no en esa localidad: que decida el otro buscador
-  }
-  const r = ref || DEPOSITO_NOR, toR = x => x * Math.PI / 180;
-  const dist = c => Math.hypot(c.lat - r.lat, (c.lon - r.lon) * Math.cos(toR(r.lat)));
-  const mejor = elegidos.slice().sort((a, b) => dist(a) - dist(b))[0];
-  if(kmDesdeDeposito(mejor) > KM_LEJOS) return null;
-  return {lat: mejor.lat, lon: mejor.lon, approx: false, fuente: 'georef'};
+  return null;
 }
 async function opUbicar(parada, ref){
   if(!direccionCorrections[parada.direccion]){
