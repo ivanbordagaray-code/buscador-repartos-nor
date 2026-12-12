@@ -514,6 +514,14 @@
   .op-mapbox{border:1px solid var(--border);border-radius:var(--radius);overflow:hidden;min-width:0;}
   .op-mapbox .embed-map-canvas{height:380px;}
   .op-maptit{padding:8px 12px;font-size:13.5px;font-weight:600;border-bottom:1px solid var(--border);background:var(--panel-2);}
+  .op-mini{list-style:none;margin:0;padding:6px 10px;max-height:230px;overflow:auto;border-top:1px solid var(--border);display:flex;flex-direction:column;gap:4px;}
+  .op-mini li{display:grid;grid-template-columns:22px 1fr;gap:6px;font-size:12.5px;line-height:1.3;align-items:start;}
+  .op-mini .n{background:#111;color:#fff;border-radius:50%;width:20px;height:20px;display:flex;align-items:center;justify-content:center;font-size:10.5px;font-weight:600;}
+  .op-mini.a .n{background:#D93025;}
+  .op-mini.o .n{background:#1A73E8;}
+  .op-mini li.g .n{background:#9AA0A6;}
+  .op-mini small{color:var(--text-muted);}
+  a.op-todo{display:block;background:#fff;padding:3px 8px;font-size:12px;font-weight:600;color:#111;text-decoration:none;line-height:20px;}
   .op-maptit i{display:inline-block;width:20px;height:0;vertical-align:middle;margin-right:6px;}
   .op-maptit i.a{border-top:4px solid #D93025;}
   .op-maptit i.o{border-top:4px solid #1A73E8;}
@@ -590,10 +598,10 @@
   <div class="modal-box" id="modalBox"></div>
 </div>
 
-<script src="datos.js?v=20261212m" onerror="document.body.insertAdjacentHTML('afterbegin','<p style=&quot;padding:16px;background:#fee;color:#900;font:15px sans-serif;&quot;>No se pudieron cargar los datos. Recargá la página.</p>')"></script>
+<script src="datos.js?v=20261212n" onerror="document.body.insertAdjacentHTML('afterbegin','<p style=&quot;padding:16px;background:#fee;color:#900;font:15px sans-serif;&quot;>No se pudieron cargar los datos. Recargá la página.</p>')"></script>
 <script>
 // Si el celular muestra una copia vieja de la página, se recarga sola con la versión nueva
-const APP_VER = '20261212m';
+const APP_VER = '20261212n';
 (function(){
   try{
     fetch(location.pathname + '?nc=' + Date.now(), {cache: 'no-store'}).then(r => r.ok ? r.text() : '').then(t => {
@@ -2366,9 +2374,12 @@ async function opAnalizar(){
     paradas = opParsePegado(opS.texto);
     titulo = 'Lista pegada';
   }
-  // Se juntan paradas repetidas (mismo cliente y misma dirección)
+  // Se juntan paradas repetidas (mismo cliente y misma dirección). Se cuenta por parte, para avisar qué pasó con cada link
+  const lect = {leidas: {}, rep: {}, cerca: {}};
+  const suma = (o, n) => o[n] = (o[n] || 0) + 1;
+  paradas.forEach(p => suma(lect.leidas, p.parte || 1));
   const vistos = new Set();
-  paradas = paradas.filter(p => { const k = (p.cliente + '|' + p.direccion).toUpperCase(); if(vistos.has(k)) return false; vistos.add(k); return true; });
+  paradas = paradas.filter(p => { const k = (p.cliente + '|' + p.direccion).toUpperCase(); if(vistos.has(k)){ suma(lect.rep, p.parte || 1); return false; } vistos.add(k); return true; });
   if(paradas.length < 2){ showToast('Necesito al menos 2 paradas', 'error'); return; }
   if(paradas.length > 60){ showToast('Máximo 60 paradas por reparto', 'error'); return; }
 
@@ -2386,7 +2397,7 @@ async function opAnalizar(){
     const p = (lista[i].lat != null) ? {lat: lista[i].lat, lon: lista[i].lon, approx: false} : await opUbicar(lista[i], ref);
     if(Date.now() - t0 > 80) await sleep(1000);
     // En un link de Maps el depósito suele ser la primera o la última parada: no se cuenta como entrega
-    if(i > 0 && p && opS.modo === 'maps' && kmDesdeDeposito(p) < 0.4) continue;
+    if(i > 0 && p && opS.modo === 'maps' && kmDesdeDeposito(p) < 0.4){ suma(lect.cerca, lista[i].parte || 1); continue; }
     if(p) pts.push({...p, cliente: lista[i].cliente, direccion: lista[i].direccion, hoja: i, parte: lista[i].parte || 1});
     else if(i === 0){ opS.running = false; showToast('No pude ubicar el depósito', 'error'); renderAll(); return; }
     else perdidas.push(lista[i]);
@@ -2404,7 +2415,7 @@ async function opAnalizar(){
     ext: opExtremos(M, actual), kmDepo: pts.map((_, i) => M[0][i]), origen: opS.modo === 'hoja' ? 'hoja' : (opS.modo === 'maps' ? 'maps' : 'lista'),
     kmA, kmO, crA: opCruces(pts, actual, opS.volver), crO: opCruces(pts, opt, opS.volver),
     aprox: pts.filter(p => p.approx).length, georef: pts.filter(p => p.fuente === 'georef').length,
-    partes: opPartes(pts, actual, opS.volver, M)
+    partes: opPartes(pts, actual, opS.volver, M), lect
   };
   opS.running = false;
   renderAll();
@@ -2442,6 +2453,13 @@ function opResultadoHTML(R){
   const links = opMapsLinks(R.pts, R.opt, R.volver);
   const linksA = opMapsLinks(R.pts, R.actual, R.volver);
   const etqA = {hoja: 'Según hoja de ruta', maps: 'Según el link de Maps', lista: 'Según la lista'}[R.origen || 'hoja'];
+  // Lista corta debajo de cada mapa, con los mismos números que el mapa
+  const mini = (orden, solo, desde, cls = 'a') => {
+    const pos = {}; orden.forEach((i, k) => pos[i] = k + 1);
+    const it = (i, gris) => `<li${gris ? ' class="g"' : ''}><span class="n">${pos[i]}</span><span><b>${opEsc(R.pts[i].cliente)}</b> <small>${opEsc(R.pts[i].direccion)}${gris ? ' · última de la parte anterior' : ''}</small></span></li>`;
+    const ids = solo || orden;
+    return `<ol class="op-mini ${cls}">${desde ? it(desde, true) : `<li class="g"><span class="n">●</span><span><b>Salida: NOR</b></span></li>`}${ids.map(i => it(i)).join('')}</ol>`;
+  };
   const botones = (ls, cls) => ls.map((u, i) => `<a class="${cls}" style="text-decoration:none;" href="${opEsc(u)}" target="_blank" rel="noopener">🗺 Abrir en Google Maps${ls.length > 1 ? ` (parte ${i+1} de ${ls.length})` : ''}</a>`).join('');
   return `
     <div class="op-kpis">
@@ -2449,15 +2467,20 @@ function opResultadoHTML(R){
       <div class="op-kpi on"><div class="l">Orden sugerido</div><div class="v">${opFmt(R.kmO,1)} km</div><div class="s">${opFmt(R.kmO/n,1)} km por entrega · ${R.crO} cruce${R.crO===1?'':'s'}<br>${opFmt(lt(R.kmO),1)} L de gasoil · $${opFmt(gasoil(R.kmO))}</div></div>
       <div class="op-kpi"><div class="l">Ahorro del día</div><div class="v">$${opFmt(plataDia)}</div><div class="s">${opFmt(ahorroKm,1)} km y ${opFmt(ltDia,1)} L en esta ruta (${opFmt(pct,0)}% menos)</div></div>
     </div>
-    <p class="ad-meta">${opEsc(R.titulo)} · ${n} paradas ubicadas${R.partes ? ` (${R.partes.map(q => `parte ${q.n}: ${q.paradas.length}`).join(', ')})` : ''}${R.georef ? ` (${R.georef} con el buscador de direcciones del gobierno)` : ''}${R.volver ? ', con vuelta al depósito' : ', sin vuelta al depósito (termina en la última parada)'}. ${R.calles ? 'Km medidos por calle (OSRM).' : 'No se pudo medir por calle: km estimados en línea recta × 1,35.'} Gasoil: ${camion}, ${opFmt(opS.consumo,1)} L cada 100 km, a $${opFmt(opS.precioLitro)} el litro (consumo estimado: cambialo por el real de cada camión). ${R.lejosACerca && R.reglaOpt !== false ? 'El orden sugerido arranca por el cliente más lejano al depósito y termina en el más cercano. ' : ''}Los cruces se cuentan sobre el mapa en línea recta.${R.aprox ? ` ${R.aprox} dirección(es) ubicadas de forma aproximada: revisalas en “Direcciones a revisar”.` : ''}</p>
+    <p class="ad-meta">${opEsc(R.titulo)} · ${n} paradas ubicadas${R.partes ? ` (${R.partes.map(q => {
+      const o = R.pts[q.paradas[0]].parte, L2 = R.lect || {leidas: {}, rep: {}, cerca: {}};
+      const tr = L2.leidas[o] || 0, rp = L2.rep[o] || 0, ce = L2.cerca[o] || 0;
+      const extra = (rp || ce) ? `; el link traía ${tr}${rp ? `, ${rp} ya estaban en la parte anterior` : ''}${ce ? `, ${ce} eran NOR` : ''}` : '';
+      return `parte ${q.n}: ${q.paradas.length}${extra}`;
+    }).join(' · ')})` : ''}${R.georef ? ` (${R.georef} con el buscador de direcciones del gobierno)` : ''}${R.volver ? ', con vuelta al depósito' : ', sin vuelta al depósito (termina en la última parada)'}. ${R.calles ? 'Km medidos por calle (OSRM).' : 'No se pudo medir por calle: km estimados en línea recta × 1,35.'} Gasoil: ${camion}, ${opFmt(opS.consumo,1)} L cada 100 km, a $${opFmt(opS.precioLitro)} el litro (consumo estimado: cambialo por el real de cada camión). ${R.lejosACerca && R.reglaOpt !== false ? 'El orden sugerido arranca por el cliente más lejano al depósito y termina en el más cercano. ' : ''}Los cruces se cuentan sobre el mapa en línea recta.${R.aprox ? ` ${R.aprox} dirección(es) ubicadas de forma aproximada: revisalas en “Direcciones a revisar”.` : ''}</p>
     ${opAvisoRegla(R)}
     ${R.lejosACerca && R.reglaOpt === false && R.kmRegla != null ? `<div class="ad-load w op-aviso">⚠ <b>El orden sugerido no cumple la regla.</b> Arrancando por el más lejano y terminando en el más cercano daba ${opFmt(R.kmRegla,1)} km, más que el recorrido ${R.origen === 'maps' ? 'del link' : (R.origen === 'lista' ? 'de la lista' : 'de la hoja de ruta')}. Te muestro el más corto que encontré.</div>` : ''}
     ${R.opt.join(',') === R.actual.join(',') ? `<div class="ad-load op-ok">✔ Probé otros órdenes saliendo de NOR${R.lejosACerca && R.reglaOpt !== false ? ' y respetando la regla' : ''}, y el recorrido ${R.origen === 'maps' ? 'del link' : (R.origen === 'lista' ? 'de la lista' : 'de la hoja de ruta')} ya es el más corto que encontré.</div>` : ''}
     ${R.perdidas.length ? `<div class="ad-load w">No pude ubicar ${R.perdidas.length} parada(s), quedaron afuera de la cuenta: ${R.perdidas.map(p => opEsc(p.cliente)).join(', ')}</div>` : ''}
     <div class="op-maps">
-      ${R.partes ? R.partes.map(q => `<div class="op-mapbox"><div class="op-maptit"><i class="a"></i>Parte ${q.n} del link · ${q.paradas.length} paradas · <b>${opFmt(q.km,1)} km</b></div><div class="embed-map-canvas" id="opMapA${q.n}"></div><div class="embed-map-status" id="opMapStatusA${q.n}">Cargando mapa...</div></div>`).join('')
-        : `<div class="op-mapbox"><div class="op-maptit"><i class="a"></i>${etqA} · <b>${opFmt(R.kmA,1)} km</b></div><div class="embed-map-canvas" id="opMapA"></div><div class="embed-map-status" id="opMapStatusA">Cargando mapa...</div></div>`}
-      <div class="op-mapbox"><div class="op-maptit"><i class="o"></i>Orden sugerido${R.partes ? ' (todo el reparto)' : ''} · <b>${opFmt(R.kmO,1)} km</b></div><div class="embed-map-canvas" id="opMapO"></div><div class="embed-map-status" id="opMapStatusO">Cargando mapa...</div></div>
+      ${R.partes ? R.partes.map(q => `<div class="op-mapbox"><div class="op-maptit"><i class="a"></i>Parte ${q.n} del link · ${q.paradas.length} paradas · <b>${opFmt(q.km,1)} km</b></div><div class="embed-map-canvas" id="opMapA${q.n}"></div><div class="embed-map-status" id="opMapStatusA${q.n}">Cargando mapa...</div>${mini(R.actual, q.paradas, q.n > 1 ? q.desde : null)}</div>`).join('')
+        : `<div class="op-mapbox"><div class="op-maptit"><i class="a"></i>${etqA} · <b>${opFmt(R.kmA,1)} km</b></div><div class="embed-map-canvas" id="opMapA"></div><div class="embed-map-status" id="opMapStatusA">Cargando mapa...</div>${mini(R.actual)}</div>`}
+      <div class="op-mapbox"><div class="op-maptit"><i class="o"></i>Orden sugerido${R.partes ? ' (todo el reparto)' : ''} · <b>${opFmt(R.kmO,1)} km</b></div><div class="embed-map-canvas" id="opMapO"></div><div class="embed-map-status" id="opMapStatusO">Cargando mapa...</div>${mini(R.opt, null, null, 'o')}</div>
     </div>
     <div class="ad-sec op-ver"><button id="opJuntos">Ver los dos en un mismo mapa</button></div>
     <div class="embed-map-wrap" id="opMapJWrap"><div class="embed-map-canvas" id="opMapJ" style="height:420px;"></div><div class="embed-map-status" id="opMapStatusJ">Cargando mapa...</div></div>
@@ -2474,13 +2497,19 @@ function opResultadoHTML(R){
 const OP_ROJO = '#D93025', OP_AZUL = '#1A73E8';
 function opMapaBase(id){
   const el = document.getElementById(id); if(!el || el._leafletMap) return null;
-  const map = L.map(id); el._leafletMap = map;
+  // La rueda del mouse y el dedo mueven la página, no el mapa (el zoom se hace con + y −, o con dos dedos)
+  const map = L.map(id, {scrollWheelZoom: false, dragging: !L.Browser.mobile, tap: false}); el._leafletMap = map;
   // Sin animación: si la pestaña está en segundo plano, la animación de zoom puede quedar trabada en el zoom máximo
   let ultimo = null;
   const encuadrar = b => { ultimo = b; if(!el.offsetWidth) return; map.invalidateSize({animate: false}); map.fitBounds(b, {padding: [30, 30], animate: false}); };
   if(window.ResizeObserver){ new ResizeObserver(() => { if(ultimo && el.offsetWidth) encuadrar(ultimo); }).observe(el); }
   document.addEventListener('visibilitychange', () => { if(!document.hidden && ultimo && document.body.contains(el)) encuadrar(ultimo); });
   L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {attribution: '© OpenStreetMap', maxZoom: 19}).addTo(map);
+  const Todo = L.Control.extend({options: {position: 'topleft'}, onAdd(){
+    const b = L.DomUtil.create('a', 'leaflet-bar op-todo'); b.href = '#'; b.title = 'Ver todo el recorrido'; b.textContent = 'Ver todo';
+    L.DomEvent.on(b, 'click', e => { L.DomEvent.preventDefault(e); L.DomEvent.stopPropagation(e); if(ultimo) encuadrar(ultimo); });
+    return b; }});
+  new Todo().addTo(map);
   return {map, encuadrar};
 }
 async function opDibujarMapa(R){
