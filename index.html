@@ -582,10 +582,10 @@
   <div class="modal-box" id="modalBox"></div>
 </div>
 
-<script src="datos.js?v=20261212i" onerror="document.body.insertAdjacentHTML('afterbegin','<p style=&quot;padding:16px;background:#fee;color:#900;font:15px sans-serif;&quot;>No se pudieron cargar los datos. Recargá la página.</p>')"></script>
+<script src="datos.js?v=20261212j" onerror="document.body.insertAdjacentHTML('afterbegin','<p style=&quot;padding:16px;background:#fee;color:#900;font:15px sans-serif;&quot;>No se pudieron cargar los datos. Recargá la página.</p>')"></script>
 <script>
 // Si el celular muestra una copia vieja de la página, se recarga sola con la versión nueva
-const APP_VER = '20261212i';
+const APP_VER = '20261212j';
 (function(){
   try{
     fetch(location.pathname + '?nc=' + Date.now(), {cache: 'no-store'}).then(r => r.ok ? r.text() : '').then(t => {
@@ -2413,7 +2413,7 @@ function opResultadoHTML(R){
   const pct = R.kmA > 0 ? ahorroKm / R.kmA * 100 : 0;
   const lt = km => km * opS.consumo / 100;
   const gasoil = km => lt(km) * opS.precioLitro;
-  const ltDia = lt(ahorroKm), plataDia = gasoil(ahorroKm), plataMes = plataDia * opS.dias;
+  const ltDia = lt(ahorroKm), plataDia = gasoil(ahorroKm);
   const camion = (OP_CAMIONES.find(c => c.id === opS.camion) || {nombre: 'Camión'}).nombre;
   const etq = {hoja: 'Según hoja de ruta', maps: 'Según el link de Maps', lista: 'Orden de la lista'}[R.origen || 'hoja'];
   const fila = (i, k, otra) => {
@@ -2431,9 +2431,9 @@ function opResultadoHTML(R){
     <div class="op-kpis">
       <div class="op-kpi"><div class="l">${etq}</div><div class="v">${opFmt(R.kmA,1)} km</div><div class="s">${opFmt(R.kmA/n,1)} km por entrega · ${R.crA} cruce${R.crA===1?'':'s'}<br>${opFmt(lt(R.kmA),1)} L de gasoil · $${opFmt(gasoil(R.kmA))}</div></div>
       <div class="op-kpi on"><div class="l">Orden sugerido</div><div class="v">${opFmt(R.kmO,1)} km</div><div class="s">${opFmt(R.kmO/n,1)} km por entrega · ${R.crO} cruce${R.crO===1?'':'s'}<br>${opFmt(lt(R.kmO),1)} L de gasoil · $${opFmt(gasoil(R.kmO))}</div></div>
-      <div class="op-kpi"><div class="l">Ahorro de gasoil</div><div class="v">$${opFmt(plataMes)}/mes</div><div class="s">${opFmt(ahorroKm,1)} km y ${opFmt(ltDia,1)} L por día (${opFmt(pct,0)}% menos)<br>$${opFmt(plataDia)} por día</div></div>
+      <div class="op-kpi"><div class="l">Ahorro del día</div><div class="v">$${opFmt(plataDia)}</div><div class="s">${opFmt(ahorroKm,1)} km y ${opFmt(ltDia,1)} L en esta ruta (${opFmt(pct,0)}% menos)</div></div>
     </div>
-    <p class="ad-meta">${opEsc(R.titulo)} · ${n} paradas ubicadas${R.georef ? ` (${R.georef} con el buscador de direcciones del gobierno)` : ''}${R.volver ? ', con vuelta al depósito' : ', sin vuelta al depósito (termina en la última parada)'}. ${R.calles ? 'Km medidos por calle (OSRM).' : 'No se pudo medir por calle: km estimados en línea recta × 1,35.'} Gasoil: ${camion}, ${opFmt(opS.consumo,1)} L cada 100 km, a $${opFmt(opS.precioLitro)} el litro, ${opS.dias} días por mes (consumo estimado: cambialo por el real de cada camión). ${R.lejosACerca && R.reglaOpt !== false ? 'El orden sugerido arranca por el cliente más lejano al depósito y termina en el más cercano. ' : ''}Los cruces se cuentan sobre el mapa en línea recta.${R.aprox ? ` ${R.aprox} dirección(es) ubicadas de forma aproximada: revisalas en “Direcciones a revisar”.` : ''}</p>
+    <p class="ad-meta">${opEsc(R.titulo)} · ${n} paradas ubicadas${R.georef ? ` (${R.georef} con el buscador de direcciones del gobierno)` : ''}${R.volver ? ', con vuelta al depósito' : ', sin vuelta al depósito (termina en la última parada)'}. ${R.calles ? 'Km medidos por calle (OSRM).' : 'No se pudo medir por calle: km estimados en línea recta × 1,35.'} Gasoil: ${camion}, ${opFmt(opS.consumo,1)} L cada 100 km, a $${opFmt(opS.precioLitro)} el litro (consumo estimado: cambialo por el real de cada camión). ${R.lejosACerca && R.reglaOpt !== false ? 'El orden sugerido arranca por el cliente más lejano al depósito y termina en el más cercano. ' : ''}Los cruces se cuentan sobre el mapa en línea recta.${R.aprox ? ` ${R.aprox} dirección(es) ubicadas de forma aproximada: revisalas en “Direcciones a revisar”.` : ''}</p>
     ${opAvisoRegla(R)}
     ${R.lejosACerca && R.reglaOpt === false && R.kmRegla != null ? `<div class="ad-load w op-aviso">⚠ <b>El orden sugerido no cumple la regla.</b> Arrancando por el más lejano y terminando en el más cercano daba ${opFmt(R.kmRegla,1)} km, más que el recorrido ${R.origen === 'maps' ? 'del link' : (R.origen === 'lista' ? 'de la lista' : 'de la hoja de ruta')}. Te muestro el más corto que encontré.</div>` : ''}
     ${R.opt.join(',') === R.actual.join(',') ? `<div class="ad-load op-ok">✔ Probé otros órdenes saliendo de NOR${R.lejosACerca && R.reglaOpt !== false ? ' y respetando la regla' : ''}, y el recorrido ${R.origen === 'maps' ? 'del link' : (R.origen === 'lista' ? 'de la lista' : 'de la hoja de ruta')} ya es el más corto que encontré.</div>` : ''}
@@ -2515,7 +2515,7 @@ function renderOptimizar(main){
   main.innerHTML = `
     <div class="content-head"><h1 class="display">Optimizar ruta</h1>
       <div class="sub">Mide los km por entrega de un reparto y sugiere un orden sin tramos cruzados, saliendo del depósito.</div></div>
-    <p class="ad-help">Elegí un reparto de las hojas de ruta, pegá el link de un recorrido de Google Maps o una lista, y tocá “Analizar”. Compara los km del orden original contra el orden sugerido y te dice cuánto gasoil se ahorraría por día y por mes.</p>
+    <p class="ad-help">Elegí un reparto de las hojas de ruta, pegá el link de un recorrido de Google Maps o una lista, y tocá “Analizar”. Compara los km del orden original contra el orden sugerido y te dice cuánto gasoil se ahorraría en el día.</p>
     <div class="ad-sec">
       <button data-m="hoja" class="${opS.modo === 'hoja' ? 'on' : ''}">Reparto de la hoja de ruta</button>
       <button data-m="maps" class="${opS.modo === 'maps' ? 'on' : ''}">Link de Google Maps</button>
@@ -2526,7 +2526,6 @@ function renderOptimizar(main){
         <label>Camión<select id="opCamion">${OP_CAMIONES.map(c => `<option value="${c.id}" ${c.id === opS.camion ? 'selected' : ''}>${opEsc(c.nombre)}</option>`).join('')}</select></label>
         <label>Litros cada 100 km<input id="opConsumo" type="number" min="1" step="0.5" value="${opS.consumo}"></label>
         <label>$ por litro de gasoil<input id="opPrecioLitro" type="number" min="0" step="10" value="${opS.precioLitro}"></label>
-        <label>Días por mes<input id="opDias" type="number" min="1" max="31" value="${opS.dias}"></label>
         <label class="op-chk"><input id="opLejos" type="checkbox" ${opS.lejosACerca ? 'checked' : ''}> Arranca por el cliente más lejano y termina en el más cercano</label>
         <label class="op-chk"><input id="opVolver" type="checkbox" autocomplete="off" ${opS.volver ? 'checked' : ''}> Vuelve al depósito</label>
       </div>
@@ -2540,7 +2539,7 @@ function renderOptimizar(main){
   const rp = document.getElementById('opReparto'); if(rp) rp.addEventListener('change', () => { opS.reparto = rp.value; });
   const tx = document.getElementById('opTexto'); if(tx) tx.addEventListener('input', () => { opS.texto = tx.value; });
   const num = (id, k) => { const e = document.getElementById(id); e.addEventListener('change', () => { const v = parseFloat(e.value); if(v >= 0){ opS[k] = v; if(opS.res) renderAll(); } }); };
-  num('opConsumo', 'consumo'); num('opPrecioLitro', 'precioLitro'); num('opDias', 'dias');
+  num('opConsumo', 'consumo'); num('opPrecioLitro', 'precioLitro');
   document.getElementById('opCamion').addEventListener('change', e => {
     const c = OP_CAMIONES.find(x => x.id === e.target.value); opS.camion = c.id; opS.consumo = c.consumo; renderAll();
   });
