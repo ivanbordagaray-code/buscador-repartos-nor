@@ -562,7 +562,6 @@
   <div class="tab" data-tab="rutas">Rutas</div>
   <div class="tab" data-tab="armar">Armar el día</div>
   <div class="tab" data-tab="optimizar">Optimizar ruta</div>
-  <div class="tab" data-tab="abasto">Abasto / Bromatología</div>
   <div class="tab" data-tab="direcciones">Direcciones a revisar <span id="dirProblemCount" class="tab-badge" style="display:none;">0</span></div>
 </nav>
 
@@ -582,10 +581,10 @@
   <div class="modal-box" id="modalBox"></div>
 </div>
 
-<script src="datos.js?v=20261212j" onerror="document.body.insertAdjacentHTML('afterbegin','<p style=&quot;padding:16px;background:#fee;color:#900;font:15px sans-serif;&quot;>No se pudieron cargar los datos. Recargá la página.</p>')"></script>
+<script src="datos.js?v=20261212k" onerror="document.body.insertAdjacentHTML('afterbegin','<p style=&quot;padding:16px;background:#fee;color:#900;font:15px sans-serif;&quot;>No se pudieron cargar los datos. Recargá la página.</p>')"></script>
 <script>
 // Si el celular muestra una copia vieja de la página, se recarga sola con la versión nueva
-const APP_VER = '20261212j';
+const APP_VER = '20261212k';
 (function(){
   try{
     fetch(location.pathname + '?nc=' + Date.now(), {cache: 'no-store'}).then(r => r.ok ? r.text() : '').then(t => {
@@ -827,16 +826,6 @@ function renderMain(){
   const main = document.getElementById('mainContent');
 
   if(state.query && state.query.length >= 3){
-    const abastoLoc = detectAbastoQuery(state.query);
-    if(abastoLoc){
-      state.tab = 'abasto';
-      state.query = '';
-      searchInputEl.value = '';
-      shClearEl.classList.remove('show');
-      document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t.dataset.tab === 'abasto'));
-      renderAbasto(main);
-      return;
-    }
     const allResults = searchClients(state.query);
     const results = allResults.slice(0, 40);
     if(results.length === 0){
@@ -903,7 +892,6 @@ function renderMain(){
 
   if(state.tab === 'armar'){ renderArmarDia(main); return; }
   if(state.tab === 'optimizar'){ renderOptimizar(main); return; }
-  if(state.tab === 'abasto'){ renderAbasto(main); return; }
   if(state.tab === 'direcciones'){ renderDireccionesProblema(main); return; }
 
   // Pantalla de inicio: solo el buscador, sin listar choferes ni patrones.
@@ -1973,7 +1961,7 @@ document.getElementById('clearDriver').addEventListener('click', () => {
 });
 
 // ---------- Optimizar ruta (km por entrega, orden sugerido sin cruces) ----------
-const opS = { modo: 'hoja', chofer: '', reparto: '', texto: '', links: '', camion: 'mb1218', consumo: 24, precioLitro: 2300, dias: 22, volver: false, lejosACerca: true, running: false, res: null };
+const opS = { modo: 'hoja', chofer: '', reparto: '', texto: '', links: '', links2: '', camion: 'mb1218', consumo: 24, precioLitro: 2300, dias: 22, volver: false, lejosACerca: true, running: false, res: null };
 // Consumos de base aproximados para reparto urbano con caja refrigerada (litros cada 100 km). Se pueden cambiar en pantalla.
 const OP_CAMIONES = [
   {id: 'mb710',  nombre: 'Mercedes 710',      consumo: 16.5},
@@ -2342,7 +2330,7 @@ async function opAnalizar(){
     paradas = r.paradas.map(p => ({cliente: p.cliente, direccion: displayAddressFor(p.cliente, p.direccion)}));
     titulo = `${r.chofer} · ${r.fecha} · Rto ${r.nro}`;
   } else if(opS.modo === 'maps'){
-    const r = opParseMapsLinks(opS.links);
+    const r = opParseMapsLinks(opS.links + '\n' + (opS.links2 || ''));
     if(r.errores.includes('corto') && !r.paradas.length){ showToast('Ese es un link corto (maps.app.goo.gl): abrilo y copiá el link largo de la barra de direcciones', 'error'); return; }
     if(r.errores.includes('corto')) showToast('Algún link era corto y no se pudo leer: abrilo y copiá el link largo', 'error');
     paradas = r.paradas;
@@ -2426,7 +2414,7 @@ function opResultadoHTML(R){
   const links = opMapsLinks(R.pts, R.opt, R.volver);
   const linksA = opMapsLinks(R.pts, R.actual, R.volver);
   const etqA = {hoja: 'Según hoja de ruta', maps: 'Según el link de Maps', lista: 'Según la lista'}[R.origen || 'hoja'];
-  const botones = (ls, cls) => ls.map((u, i) => `<a class="${cls}" style="text-decoration:none;" href="${opEsc(u)}" target="_blank" rel="noopener">🗺 Abrir en Google Maps${ls.length > 1 ? ` (tramo ${i+1} de ${ls.length})` : ''}</a>`).join('');
+  const botones = (ls, cls) => ls.map((u, i) => `<a class="${cls}" style="text-decoration:none;" href="${opEsc(u)}" target="_blank" rel="noopener">🗺 Abrir en Google Maps${ls.length > 1 ? ` (parte ${i+1} de ${ls.length})` : ''}</a>`).join('');
   return `
     <div class="op-kpis">
       <div class="op-kpi"><div class="l">${etq}</div><div class="v">${opFmt(R.kmA,1)} km</div><div class="s">${opFmt(R.kmA/n,1)} km por entrega · ${R.crA} cruce${R.crA===1?'':'s'}<br>${opFmt(lt(R.kmA),1)} L de gasoil · $${opFmt(gasoil(R.kmA))}</div></div>
@@ -2504,7 +2492,9 @@ function renderOptimizar(main){
   if(opS.chofer && !reps.some(r => r.key === opS.reparto)) opS.reparto = reps.length ? reps[0].key : '';
   const fuente = opS.modo === 'maps' ? `
       <label><b>Pegá el link de Google Maps del recorrido</b> (si son varios tramos, un link por línea, en orden). Tiene que ser el link largo que empieza con <code>https://www.google.com/maps/dir/</code>: si te pasaron uno corto (<code>maps.app.goo.gl</code>), abrilo y copiá el de la barra de direcciones.
-        <textarea id="opLinks" placeholder="https://www.google.com/maps/dir/...">${opEsc(opS.links)}</textarea></label>`
+        <textarea id="opLinks" placeholder="https://www.google.com/maps/dir/...">${opEsc(opS.links)}</textarea></label>
+      <label><b>Segunda parte (opcional)</b>: si el reparto va en dos links, pegá acá el segundo. Se toma como la continuación del primero.
+        <textarea id="opLinks2" placeholder="https://www.google.com/maps/dir/...">${opEsc(opS.links2)}</textarea></label>`
     : opS.modo === 'hoja' ? `
       <label><b>Chofer</b>
         <select id="opChofer"><option value="">Elegí un chofer...</option>${OP_CHOFERES.map(c => `<option ${c === opS.chofer ? 'selected' : ''}>${opEsc(c)}</option>`).join('')}</select></label>
@@ -2544,6 +2534,7 @@ function renderOptimizar(main){
     const c = OP_CAMIONES.find(x => x.id === e.target.value); opS.camion = c.id; opS.consumo = c.consumo; renderAll();
   });
   const lk = document.getElementById('opLinks'); if(lk) lk.addEventListener('input', () => { opS.links = lk.value; });
+  const lk2 = document.getElementById('opLinks2'); if(lk2) lk2.addEventListener('input', () => { opS.links2 = lk2.value; });
   document.getElementById('opVolver').addEventListener('change', e => { opS.volver = e.target.checked; });
   document.getElementById('opLejos').addEventListener('change', e => { opS.lejosACerca = e.target.checked; });
   document.getElementById('opGo').addEventListener('click', () => { if(!opS.running) opAnalizar(); });
