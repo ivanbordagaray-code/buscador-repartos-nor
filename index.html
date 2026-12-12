@@ -2111,6 +2111,58 @@ function opMapsLinks(pts, orden, volver){
 
 // Lee links de Google Maps con un recorrido (uno o varios tramos, uno por línea).
 // Formatos: .../maps/dir/Lugar1/Lugar2/.../@lat,lng,zoom/data=...  y  ...?api=1&origin=..&waypoints=..&destination=..
+const OP_ES_NOR = t => /\bNOR\b[^,]*LOG|CAMINO\s+(GRAL\.?|GENERAL)\s+BELGRANO\s+2299/i.test(t || '');
+
+// Dirección como la escribe Google ("Negocio, Calle 123, B1878 Quilmes, Provincia de Buenos Aires")
+// -> sin código postal ni provincia, y con el nombre del negocio aparte, para que el mapa la encuentre bien.
+function opLimpiarDirGoogle(t){
+  let partes = t.split(',').map(x => x.trim()).filter(Boolean)
+    .map(x => x.replace(/^[A-Z]\d{4}[A-Z]{0,3}\s+/, '').replace(/^Cdad\.?\s+/i, 'Ciudad '))
+    .filter(x => !/^(provincia de buenos aires|prov\.? de buenos aires|buenos aires province|pba|argentina|[A-Z]\d{4}[A-Z]{0,3})$/i.test(x));
+  let nombre = null;
+  if(partes.length > 2 && !/\d/.test(partes[0]) && /\d/.test(partes[1])){ nombre = partes[0]; partes = partes.slice(1); }
+  return {nombre, direccion: partes.join(', ')};
+}
+
+// Coordenadas de cada punto del recorrido, sacadas del data= del link (en orden; null si el punto no las trae)
+function opPuntosData(pathname){
+  const m = pathname.match(/\/data=([^/?#]*)/);
+  if(!m) return null;
+  let tokens; try{ tokens = decodeURIComponent(m[1]).split('!').filter(Boolean); }catch(e){ return null; }
+  const leer = (desde, hasta) => {
+    const nodos = []; let i = desde;
+    while(i < hasta){
+      const t = tokens[i].match(/^(\d+)([a-z])(.*)$/i);
+      if(!t){ i++; continue; }
+      const nodo = {f: +t[1], t: t[2], v: t[3]};
+      if(t[2] === 'm'){ const n = parseInt(t[3], 10) || 0; nodo.hijos = leer(i + 1, Math.min(i + 1 + n, hasta)); i += n + 1; }
+      else i++;
+      nodos.push(nodo);
+    }
+    return nodos;
+  };
+  const buscar = nodos => {
+    for(const n of nodos){
+      if(n.t !== 'm') continue;
+      if(n.hijos.filter(h => h.f === 1 && h.t === 'm').length >= 2) return n;
+      const r = buscar(n.hijos); if(r) return r;
+    }
+    return null;
+  };
+  const coordDe = nodos => {
+    for(const n of nodos){
+      if(n.t !== 'm') continue;
+      const d1 = n.hijos.find(h => h.f === 1 && h.t === 'd'), d2 = n.hijos.find(h => h.f === 2 && h.t === 'd');
+      if(n.f === 2 && d1 && d2){ const lon = parseFloat(d1.v), lat = parseFloat(d2.v); if(isFinite(lat) && isFinite(lon)) return {lat, lon}; }
+      const r = coordDe(n.hijos); if(r) return r;
+    }
+    return null;
+  };
+  const dir = buscar(leer(0, tokens.length));
+  if(!dir) return null;
+  return dir.hijos.filter(h => h.f === 1 && h.t === 'm').map(w => coordDe(w.hijos));
+}
+
 function opParseMapsLinks(txt){
   const paradas = [], errores = [];
   const esCoord = t => /^\s*-?\d{1,3}\.\d+\s*,\s*-?\d{1,3}\.\d+\s*$/.test(t);
@@ -2118,32 +2170,37 @@ function opParseMapsLinks(txt){
     if(/maps\.app\.goo\.gl|goo\.gl\/maps/i.test(u)){ errores.push('corto'); return; }
     let url; try{ url = new URL(u); }catch(e){ return; }
     if(!/google\./i.test(url.hostname)) return;
-    let textos = [];
+    let textos = [], coords = [];
+    const dec = x => { try{ return decodeURIComponent(x.replace(/\+/g, ' ')).trim(); }catch(e){ return x.replace(/\+/g, ' ').trim(); } };
     if(url.searchParams.get('origin') || url.searchParams.get('destination')){
       const w = (url.searchParams.get('waypoints') || '').split('|').filter(Boolean);
-      textos = [url.searchParams.get('origin'), ...w, url.searchParams.get('destination')].filter(Boolean);
+      textos = [url.searchParams.get('origin'), ...w, url.searchParams.get('destination')].filter(Boolean).map(x => x.trim());
     } else {
       const i = url.pathname.indexOf('/dir/');
       if(i < 0){ errores.push('sin_ruta'); return; }
+      const segs = [];
       for(const seg of url.pathname.slice(i + 5).split('/')){
         if(seg.startsWith('@') || seg.startsWith('data=') || seg.startsWith('am=')) break;
-        const t = decodeURIComponent(seg.replace(/\+/g, ' ')).trim();
-        if(t) textos.push(t);
+        segs.push(dec(seg));
       }
+      while(segs.length && !segs[segs.length - 1]) segs.pop();
+      const pts = opPuntosData(url.pathname) || [];
+      const llenos = segs.filter(Boolean);
+      if(pts.length === segs.length) segs.forEach((t, k) => { if(t){ textos.push(t); coords.push(pts[k]); } });
+      else if(pts.length === llenos.length){ textos = llenos; coords = pts; }
+      else textos = llenos;
     }
-    // Coordenadas exactas que Google guarda en data= para cada lugar con nombre (en orden)
-    const coords = [...decodeURIComponent(u).matchAll(/!1d(-?\d+\.\d+)!2d(-?\d+\.\d+)/g)].map(m => ({lon: parseFloat(m[1]), lat: parseFloat(m[2])}));
-    const conNombre = textos.filter(t => !esCoord(t)).length;
-    let k = 0;
-    textos.forEach(t => {
+    textos.forEach((t, k) => {
+      if(OP_ES_NOR(t)) return; // el depósito no es una entrega: el recorrido siempre sale de NOR
       if(esCoord(t)){
         const [lat, lon] = t.split(',').map(Number);
         paradas.push({cliente: `Punto ${lat.toFixed(4)}, ${lon.toFixed(4)}`, direccion: t, lat, lon});
-      } else {
-        const c = coords.length === conNombre ? coords[k] : null; k++;
-        const partes = t.split(',').map(x => x.trim());
-        paradas.push({cliente: partes[0], direccion: t, ...(c || {})});
+        return;
       }
+      const c = coords[k] || null;
+      const {nombre, direccion} = opLimpiarDirGoogle(t);
+      const cliente = nombre || direccion.split(',')[0].trim() || t;
+      paradas.push({cliente, direccion: direccion || t, ...(c || {})});
     });
   });
   return {paradas, errores};
@@ -2175,7 +2232,8 @@ async function opAnalizar(){
   opS.running = true; opS.res = null; renderAll();
   const st = document.getElementById('opStatus');
   const dominante = inferirLocalidadDominante(paradas);
-  const lista = [{cliente: 'NOR LOGÍSTICA (depósito)', direccion: ORIGEN_NOR}, ...paradas.map(p => ({...p, direccion: completarLocalidad(p.direccion, dominante)}))];
+  // El punto de partida es siempre el depósito de NOR, con su ubicación fija (no se busca por texto)
+  const lista = [{cliente: 'NOR LOGÍSTICA (depósito)', direccion: ORIGEN_NOR, lat: DEPOSITO_NOR.lat, lon: DEPOSITO_NOR.lon}, ...paradas.map(p => ({...p, direccion: completarLocalidad(p.direccion, dominante)}))];
   const pts = [], perdidas = [];
   for(let i = 0; i < lista.length; i++){
     if(st) st.textContent = `Ubicando direcciones en el mapa... (${i+1}/${lista.length}). Tarda ~1 segundo por dirección nueva.`;
