@@ -508,7 +508,8 @@
   .op-ver i{display:inline-block;width:20px;height:0;vertical-align:middle;margin-right:6px;}
   .op-ver i.a{border-top:3px dashed #B3261E;}
   .op-ver i.o{border-top:4px solid #1A73E8;}
-  .op-maps{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:10px 0 8px;}
+  .op-maps{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:12px;margin:10px 0 8px;}
+  .op-list li.op-parte{display:block;font-size:11.5px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--text-muted);border-top:1px solid var(--border);padding-top:6px;margin-top:2px;}
   @media (max-width:760px){.op-maps{grid-template-columns:1fr;}}
   .op-mapbox{border:1px solid var(--border);border-radius:var(--radius);overflow:hidden;min-width:0;}
   .op-mapbox .embed-map-canvas{height:380px;}
@@ -589,10 +590,10 @@
   <div class="modal-box" id="modalBox"></div>
 </div>
 
-<script src="datos.js?v=20261212l" onerror="document.body.insertAdjacentHTML('afterbegin','<p style=&quot;padding:16px;background:#fee;color:#900;font:15px sans-serif;&quot;>No se pudieron cargar los datos. Recargá la página.</p>')"></script>
+<script src="datos.js?v=20261212m" onerror="document.body.insertAdjacentHTML('afterbegin','<p style=&quot;padding:16px;background:#fee;color:#900;font:15px sans-serif;&quot;>No se pudieron cargar los datos. Recargá la página.</p>')"></script>
 <script>
 // Si el celular muestra una copia vieja de la página, se recarga sola con la versión nueva
-const APP_VER = '20261212l';
+const APP_VER = '20261212m';
 (function(){
   try{
     fetch(location.pathname + '?nc=' + Date.now(), {cache: 'no-store'}).then(r => r.ok ? r.text() : '').then(t => {
@@ -2206,10 +2207,12 @@ function opPuntosData(pathname){
 function opParseMapsLinks(txt){
   const paradas = [], errores = [];
   const esCoord = t => /^\s*-?\d{1,3}\.\d+\s*,\s*-?\d{1,3}\.\d+\s*$/.test(t);
+  let parte = 0;
   txt.split(/\s+/).map(x => x.trim()).filter(Boolean).forEach(u => {
     if(/maps\.app\.goo\.gl|goo\.gl\/maps/i.test(u)){ errores.push('corto'); return; }
     let url; try{ url = new URL(u); }catch(e){ return; }
     if(!/google\./i.test(url.hostname)) return;
+    parte++;
     let textos = [], coords = [];
     const dec = x => { try{ return decodeURIComponent(x.replace(/\+/g, ' ')).trim(); }catch(e){ return x.replace(/\+/g, ' ').trim(); } };
     if(url.searchParams.get('origin') || url.searchParams.get('destination')){
@@ -2234,13 +2237,13 @@ function opParseMapsLinks(txt){
       if(OP_ES_NOR(t)) return; // el depósito no es una entrega: el recorrido siempre sale de NOR
       if(esCoord(t)){
         const [lat, lon] = t.split(',').map(Number);
-        paradas.push({cliente: `Punto ${lat.toFixed(4)}, ${lon.toFixed(4)}`, direccion: t, lat, lon});
+        paradas.push({cliente: `Punto ${lat.toFixed(4)}, ${lon.toFixed(4)}`, direccion: t, lat, lon, parte});
         return;
       }
       const c = coords[k] || null;
       const {nombre, direccion} = opLimpiarDirGoogle(t);
       const cliente = nombre || direccion.split(',')[0].trim() || t;
-      paradas.push({cliente, direccion: direccion || t, ...(c || {})});
+      paradas.push({cliente, direccion: direccion || t, ...(c || {}), parte});
     });
   });
   return {paradas, errores};
@@ -2330,6 +2333,22 @@ async function opUbicar(parada, ref){
   return geocodeAddr(parada.direccion, parada.cliente);
 }
 
+// Un reparto pegado en varios links: cada parte sigue desde la última parada de la anterior
+function opPartes(pts, actual, volver, M){
+  const nums = [...new Set(actual.map(i => pts[i].parte || 1))].sort((a, b) => a - b);
+  if(nums.length < 2) return null;
+  let prev = 0;
+  return nums.map((n, k) => {
+    const paradas = actual.filter(i => (pts[i].parte || 1) === n);
+    const seq = [prev, ...paradas];
+    if(volver && k === nums.length - 1) seq.push(0);
+    let km = 0; for(let j = 1; j < seq.length; j++) km += M[seq[j-1]][seq[j]];
+    const r = {n: k + 1, desde: prev, paradas, seq, km};
+    if(paradas.length) prev = paradas[paradas.length - 1];
+    return r;
+  }).filter(x => x.paradas.length);
+}
+
 async function opAnalizar(){
   let paradas = [], titulo = '';
   if(opS.modo === 'hoja'){
@@ -2368,7 +2387,7 @@ async function opAnalizar(){
     if(Date.now() - t0 > 80) await sleep(1000);
     // En un link de Maps el depósito suele ser la primera o la última parada: no se cuenta como entrega
     if(i > 0 && p && opS.modo === 'maps' && kmDesdeDeposito(p) < 0.4) continue;
-    if(p) pts.push({...p, cliente: lista[i].cliente, direccion: lista[i].direccion, hoja: i});
+    if(p) pts.push({...p, cliente: lista[i].cliente, direccion: lista[i].direccion, hoja: i, parte: lista[i].parte || 1});
     else if(i === 0){ opS.running = false; showToast('No pude ubicar el depósito', 'error'); renderAll(); return; }
     else perdidas.push(lista[i]);
   }
@@ -2384,7 +2403,8 @@ async function opAnalizar(){
     titulo, pts, actual, opt, calles, perdidas, volver: opS.volver, lejosACerca: opS.lejosACerca, reglaOpt: optR.regla, kmRegla: optR.kmRegla,
     ext: opExtremos(M, actual), kmDepo: pts.map((_, i) => M[0][i]), origen: opS.modo === 'hoja' ? 'hoja' : (opS.modo === 'maps' ? 'maps' : 'lista'),
     kmA, kmO, crA: opCruces(pts, actual, opS.volver), crO: opCruces(pts, opt, opS.volver),
-    aprox: pts.filter(p => p.approx).length, georef: pts.filter(p => p.fuente === 'georef').length
+    aprox: pts.filter(p => p.approx).length, georef: pts.filter(p => p.fuente === 'georef').length,
+    partes: opPartes(pts, actual, opS.volver, M)
   };
   opS.running = false;
   renderAll();
@@ -2429,21 +2449,22 @@ function opResultadoHTML(R){
       <div class="op-kpi on"><div class="l">Orden sugerido</div><div class="v">${opFmt(R.kmO,1)} km</div><div class="s">${opFmt(R.kmO/n,1)} km por entrega · ${R.crO} cruce${R.crO===1?'':'s'}<br>${opFmt(lt(R.kmO),1)} L de gasoil · $${opFmt(gasoil(R.kmO))}</div></div>
       <div class="op-kpi"><div class="l">Ahorro del día</div><div class="v">$${opFmt(plataDia)}</div><div class="s">${opFmt(ahorroKm,1)} km y ${opFmt(ltDia,1)} L en esta ruta (${opFmt(pct,0)}% menos)</div></div>
     </div>
-    <p class="ad-meta">${opEsc(R.titulo)} · ${n} paradas ubicadas${R.georef ? ` (${R.georef} con el buscador de direcciones del gobierno)` : ''}${R.volver ? ', con vuelta al depósito' : ', sin vuelta al depósito (termina en la última parada)'}. ${R.calles ? 'Km medidos por calle (OSRM).' : 'No se pudo medir por calle: km estimados en línea recta × 1,35.'} Gasoil: ${camion}, ${opFmt(opS.consumo,1)} L cada 100 km, a $${opFmt(opS.precioLitro)} el litro (consumo estimado: cambialo por el real de cada camión). ${R.lejosACerca && R.reglaOpt !== false ? 'El orden sugerido arranca por el cliente más lejano al depósito y termina en el más cercano. ' : ''}Los cruces se cuentan sobre el mapa en línea recta.${R.aprox ? ` ${R.aprox} dirección(es) ubicadas de forma aproximada: revisalas en “Direcciones a revisar”.` : ''}</p>
+    <p class="ad-meta">${opEsc(R.titulo)} · ${n} paradas ubicadas${R.partes ? ` (${R.partes.map(q => `parte ${q.n}: ${q.paradas.length}`).join(', ')})` : ''}${R.georef ? ` (${R.georef} con el buscador de direcciones del gobierno)` : ''}${R.volver ? ', con vuelta al depósito' : ', sin vuelta al depósito (termina en la última parada)'}. ${R.calles ? 'Km medidos por calle (OSRM).' : 'No se pudo medir por calle: km estimados en línea recta × 1,35.'} Gasoil: ${camion}, ${opFmt(opS.consumo,1)} L cada 100 km, a $${opFmt(opS.precioLitro)} el litro (consumo estimado: cambialo por el real de cada camión). ${R.lejosACerca && R.reglaOpt !== false ? 'El orden sugerido arranca por el cliente más lejano al depósito y termina en el más cercano. ' : ''}Los cruces se cuentan sobre el mapa en línea recta.${R.aprox ? ` ${R.aprox} dirección(es) ubicadas de forma aproximada: revisalas en “Direcciones a revisar”.` : ''}</p>
     ${opAvisoRegla(R)}
     ${R.lejosACerca && R.reglaOpt === false && R.kmRegla != null ? `<div class="ad-load w op-aviso">⚠ <b>El orden sugerido no cumple la regla.</b> Arrancando por el más lejano y terminando en el más cercano daba ${opFmt(R.kmRegla,1)} km, más que el recorrido ${R.origen === 'maps' ? 'del link' : (R.origen === 'lista' ? 'de la lista' : 'de la hoja de ruta')}. Te muestro el más corto que encontré.</div>` : ''}
     ${R.opt.join(',') === R.actual.join(',') ? `<div class="ad-load op-ok">✔ Probé otros órdenes saliendo de NOR${R.lejosACerca && R.reglaOpt !== false ? ' y respetando la regla' : ''}, y el recorrido ${R.origen === 'maps' ? 'del link' : (R.origen === 'lista' ? 'de la lista' : 'de la hoja de ruta')} ya es el más corto que encontré.</div>` : ''}
     ${R.perdidas.length ? `<div class="ad-load w">No pude ubicar ${R.perdidas.length} parada(s), quedaron afuera de la cuenta: ${R.perdidas.map(p => opEsc(p.cliente)).join(', ')}</div>` : ''}
     <div class="op-maps">
-      <div class="op-mapbox"><div class="op-maptit"><i class="a"></i>${etqA} · <b>${opFmt(R.kmA,1)} km</b></div><div class="embed-map-canvas" id="opMapA"></div><div class="embed-map-status" id="opMapStatusA">Cargando mapa...</div></div>
-      <div class="op-mapbox"><div class="op-maptit"><i class="o"></i>Orden sugerido · <b>${opFmt(R.kmO,1)} km</b></div><div class="embed-map-canvas" id="opMapO"></div><div class="embed-map-status" id="opMapStatusO">Cargando mapa...</div></div>
+      ${R.partes ? R.partes.map(q => `<div class="op-mapbox"><div class="op-maptit"><i class="a"></i>Parte ${q.n} del link · ${q.paradas.length} paradas · <b>${opFmt(q.km,1)} km</b></div><div class="embed-map-canvas" id="opMapA${q.n}"></div><div class="embed-map-status" id="opMapStatusA${q.n}">Cargando mapa...</div></div>`).join('')
+        : `<div class="op-mapbox"><div class="op-maptit"><i class="a"></i>${etqA} · <b>${opFmt(R.kmA,1)} km</b></div><div class="embed-map-canvas" id="opMapA"></div><div class="embed-map-status" id="opMapStatusA">Cargando mapa...</div></div>`}
+      <div class="op-mapbox"><div class="op-maptit"><i class="o"></i>Orden sugerido${R.partes ? ' (todo el reparto)' : ''} · <b>${opFmt(R.kmO,1)} km</b></div><div class="embed-map-canvas" id="opMapO"></div><div class="embed-map-status" id="opMapStatusO">Cargando mapa...</div></div>
     </div>
     <div class="ad-sec op-ver"><button id="opJuntos">Ver los dos en un mismo mapa</button></div>
     <div class="embed-map-wrap" id="opMapJWrap"><div class="embed-map-canvas" id="opMapJ" style="height:420px;"></div><div class="embed-map-status" id="opMapStatusJ">Cargando mapa...</div></div>
     <div class="op-cols">
       <div class="ad-panel"><div class="ad-sub">${etqA} · ${opFmt(R.kmA,1)} km</div>
         <div class="ad-row op-btns">${botones(linksA, 'ad-ghost')}</div>
-        <ol class="op-list">${lista(R.actual.map((i,k) => fila(i, k)).join(''))}</ol></div>
+        <ol class="op-list">${lista(R.actual.map((i,k) => (R.partes && k && R.pts[i].parte !== R.pts[R.actual[k-1]].parte ? `<li class="op-parte">Parte ${R.partes.findIndex(q => q.paradas.includes(i)) + 1}</li>` : '') + fila(i, k)).join(''))}</ol></div>
       <div class="ad-panel"><div class="ad-sub">Orden sugerido · ${opFmt(R.kmO,1)} km</div>
         <div class="ad-row op-btns">${botones(links, 'ad-primary')}<button class="ad-ghost" id="opCopy">Copiar orden sugerido</button></div>
         <ol class="op-list">${lista(R.opt.map((i,k) => fila(i, k, posHoja[i] !== k + 1 ? posHoja[i] : null)).join(''))}</ol></div>
@@ -2463,36 +2484,57 @@ function opMapaBase(id){
   return {map, encuadrar};
 }
 async function opDibujarMapa(R){
-  const A = opMapaBase('opMapA'), O = opMapaBase('opMapO'); if(!A || !O) return;
-  const stA = document.getElementById('opMapStatusA'), stO = document.getElementById('opMapStatusO');
+  const partes = R.partes || null;
+  const ladosA = partes ? partes.map(q => ({id: 'opMapA' + q.n, st: 'opMapStatusA' + q.n, q})) : [{id: 'opMapA', st: 'opMapStatusA', q: null}];
+  const A = ladosA.map(l => ({...l, m: opMapaBase(l.id)})), O = opMapaBase('opMapO');
+  if(!O || A.some(l => !l.m)) return;
+  const stO = document.getElementById('opMapStatusO');
   const seqA = [0, ...R.actual], seqO = [0, ...R.opt];
   if(R.volver){ seqA.push(0); seqO.push(0); }
   const P = i => R.pts[i];
+  const recta = seq => seq.map(i => [P(i).lat, P(i).lon]);
   const bPts = L.latLngBounds(R.pts.map(p => [p.lat, p.lon]));
-  [A, O].forEach(m => { m.encuadrar(bPts); setTimeout(() => m.encuadrar(bPts), 250); });
-  // Números de parada según el orden de cada mapa; NOR es el ●
-  const marcas = (orden, color, otro) => {
+  // Números de parada según el orden de cada mapa; NOR es el ●. "solo" limita qué paradas se ven; "desde" es la última de la parte anterior
+  const marcas = (orden, color, otro, solo, desde) => {
     const pos = {}; orden.forEach((i, k) => pos[i] = k + 1);
     const posB = {}; (otro || []).forEach((i, k) => posB[i] = k + 1);
     return L.layerGroup(R.pts.map((p, i) => {
+      if(solo && i !== 0 && i !== desde && !solo.includes(i)) return null;
       const cls = 'leaflet-div-icon-num' + (i && p.approx ? ' approx' : '');
-      const bg = i === 0 ? '#000' : (p.approx ? '' : color);
+      const bg = i === 0 ? '#000' : (i === desde ? '#9AA0A6' : (p.approx ? '' : color));
       const icon = L.divIcon({className: '', html: `<div class="${cls}" style="${bg ? 'background:' + bg : ''}">${i === 0 ? '●' : pos[i]}</div>`, iconSize: [22, 22], iconAnchor: [11, 11]});
-      const txt = i === 0 ? '<br>Salida' : `<br>${pos[i]}° en este recorrido${otro ? ` (${posB[i]}° en el del link)` : ''}`;
+      const txt = i === 0 ? '<br>Salida' : (i === desde ? `<br>${pos[i]}°, última de la parte anterior: esta parte sigue desde acá` : `<br>${pos[i]}° en este recorrido${otro ? ` (${posB[i]}° en el del link)` : ''}`);
       return L.marker([p.lat, p.lon], {icon, zIndexOffset: 1000}).bindPopup(`<b>${opEsc(p.cliente)}</b><br>${opEsc(p.direccion)}${txt}`);
-    }));
+    }).filter(Boolean));
   };
-  marcas(R.actual, OP_ROJO).addTo(A.map);
+  A.forEach(l => {
+    const b = l.q ? L.latLngBounds(l.q.seq.filter(i => i !== 0 || l.q.n === 1).concat(l.q.n > 1 ? [] : [0]).map(i => [P(i).lat, P(i).lon])) : bPts;
+    l.b = b; l.m.encuadrar(b); setTimeout(() => l.m.encuadrar(b), 250);
+    marcas(R.actual, OP_ROJO, null, l.q ? l.q.paradas : null, l.q && l.q.n > 1 ? l.q.desde : null).addTo(l.m.map);
+    document.getElementById(l.st).textContent = 'Trazando el recorrido por calle...';
+  });
+  O.encuadrar(bPts); setTimeout(() => O.encuadrar(bPts), 250);
   marcas(R.opt, OP_AZUL).addTo(O.map);
-  stA.textContent = stO.textContent = 'Trazando el recorrido por calle...';
-  const ga = await fetchOsrmRoute(seqA.map(P)), go = await fetchOsrmRoute(seqO.map(P));
-  const lineaA = () => L.polyline(ga || seqA.map(i => [P(i).lat, P(i).lon]), {color: OP_ROJO, weight: 4, opacity: 0.85});
-  const lineaO = () => L.polyline(go || seqO.map(i => [P(i).lat, P(i).lon]), {color: OP_AZUL, weight: 5, opacity: 0.8});
-  const la = lineaA().addTo(A.map), lo = lineaO().addTo(O.map);
-  A.encuadrar(la.getBounds().extend(bPts)); O.encuadrar(lo.getBounds().extend(bPts));
+  stO.textContent = 'Trazando el recorrido por calle...';
   const aviso = n => n ? '' : ' No se pudo trazar por calle: se ven líneas rectas.';
-  stA.textContent = `Rojo: ${R.origen === 'maps' ? 'como venía en el link' : (R.origen === 'lista' ? 'en el orden de la lista' : 'como figura en la hoja de ruta')}. ● es NOR.` + aviso(ga);
-  stO.textContent = 'Azul: orden sugerido. ● es NOR.' + aviso(go);
+  // Recorrido del link: una línea por parte (o una sola si es un link)
+  let ga = [], gaOk = true;
+  for(const l of A){
+    const seq = l.q ? l.q.seq : seqA;
+    const g = await fetchOsrmRoute(seq.map(P));
+    if(!g) gaOk = false;
+    const geo = g || recta(seq); ga = ga.concat(geo);
+    const ln = L.polyline(geo, {color: OP_ROJO, weight: 4, opacity: 0.85}).addTo(l.m.map);
+    l.m.encuadrar(ln.getBounds().extend(l.b));
+    document.getElementById(l.st).textContent = (l.q
+      ? (l.q.n === 1 ? `Rojo: parte 1 como venía en el link, saliendo de NOR (●).` : `Rojo: parte ${l.q.n} como venía en el link. Sigue desde la parada ${R.actual.indexOf(l.q.desde) + 1} (gris), la última de la parte anterior.`)
+      : `Rojo: ${R.origen === 'maps' ? 'como venía en el link' : (R.origen === 'lista' ? 'en el orden de la lista' : 'como figura en la hoja de ruta')}. ● es NOR.`) + aviso(g);
+  }
+  const go = await fetchOsrmRoute(seqO.map(P));
+  const lineaO = () => L.polyline(go || recta(seqO), {color: OP_AZUL, weight: 5, opacity: 0.8});
+  const lo = lineaO().addTo(O.map);
+  O.encuadrar(lo.getBounds().extend(bPts));
+  stO.textContent = `Azul: orden sugerido${partes ? ' de todo el reparto (las ' + partes.length + ' partes juntas)' : ''}. ● es NOR.` + aviso(go);
   // Mapa con los dos juntos, a pedido
   const btn = document.getElementById('opJuntos'), wrap = document.getElementById('opMapJWrap');
   if(!btn || !wrap) return;
@@ -2503,10 +2545,10 @@ async function opDibujarMapa(R){
     if(!abierto) return;
     const J = opMapaBase('opMapJ'); if(!J) return;
     lineaO().addTo(J.map);
-    const lj = L.polyline(ga || seqA.map(i => [P(i).lat, P(i).lon]), {color: OP_ROJO, weight: 3, opacity: 0.95, dashArray: '6,8'}).addTo(J.map);
+    const lj = L.polyline(ga, {color: OP_ROJO, weight: 3, opacity: 0.95, dashArray: '6,8'}).addTo(J.map);
     marcas(R.opt, OP_AZUL, R.actual).addTo(J.map);
     J.encuadrar(lj.getBounds().extend(bPts));
-    document.getElementById('opMapStatusJ').textContent = 'Rojo punteado: el del link. Azul: orden sugerido. Los números son el orden sugerido (tocá una parada para ver los dos).' + aviso(ga && go);
+    document.getElementById('opMapStatusJ').textContent = `Rojo punteado: el del link${partes ? ' (todas las partes)' : ''}. Azul: orden sugerido. Los números son el orden sugerido (tocá una parada para ver los dos).` + aviso(gaOk && go);
   });
 }
 
