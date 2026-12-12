@@ -2209,6 +2209,62 @@ function opParseMapsLinks(txt){
   return {paradas, errores};
 }
 
+// Buscador de direcciones del gobierno (Georef, datos.gob.ar): conoce calle y altura del conurbano.
+// Se prueba primero; si no encuentra la dirección (o no responde), se usa el buscador de siempre.
+const opGeorefCache = {};
+let opGeorefCaido = false;
+const opNorm = t => (t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase().replace(/[^A-Z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
+function opNombresLugar(o, out = []){
+  if(o && typeof o === 'object'){
+    for(const k in o){
+      if(/^(calle|provincia)/.test(k)) continue;
+      if(k === 'nombre' && typeof o[k] === 'string') out.push(opNorm(o[k]));
+      else opNombresLugar(o[k], out);
+    }
+  }
+  return out;
+}
+async function opGeoref(direccion, ref){
+  if(opGeorefCaido) return null;
+  const partes = direccion.split(',').map(x => x.trim()).filter(x => x && !/^argentina$/i.test(x));
+  const iCalle = partes.findIndex(x => /\d/.test(x));
+  if(iCalle < 0) return null;
+  const calle = partes[iCalle].replace(/\bN[°º]\.?\s*/gi, '').replace(/\bNRO\.?\s*/gi, '');
+  const loc = partes.length > iCalle + 1 ? opNorm(partes[partes.length - 1]) : '';
+  const caba = /^(CABA|C A B A|CAPITAL FEDERAL|CIUDAD AUTONOMA DE BUENOS AIRES|CIUDAD DE BUENOS AIRES)$/.test(loc);
+  const clave = calle + '|' + loc;
+  let cands = opGeorefCache[clave];
+  if(cands === undefined){
+    try{
+      const url = `https://apis.datos.gob.ar/georef/api/direcciones?direccion=${encodeURIComponent(calle)}&provincia=${caba ? '02' : '06'}&max=30`;
+      const res = await fetch(url);
+      if(!res.ok) return null;
+      const data = await res.json();
+      cands = (data.direcciones || []).filter(d => d.ubicacion && d.ubicacion.lat != null && d.ubicacion.lon != null)
+        .map(d => ({lat: +d.ubicacion.lat, lon: +d.ubicacion.lon, lugares: opNombresLugar(d)}));
+      opGeorefCache[clave] = cands;
+    }catch(e){ opGeorefCaido = true; return null; }
+  }
+  if(!cands.length) return null;
+  let elegidos = cands;
+  if(loc && !caba){
+    elegidos = cands.filter(c => c.lugares.some(n => n === loc || (n.length > 3 && (n.includes(loc) || loc.includes(n)))));
+    if(!elegidos.length) return null; // la calle existe pero no en esa localidad: que decida el otro buscador
+  }
+  const r = ref || DEPOSITO_NOR, toR = x => x * Math.PI / 180;
+  const dist = c => Math.hypot(c.lat - r.lat, (c.lon - r.lon) * Math.cos(toR(r.lat)));
+  const mejor = elegidos.slice().sort((a, b) => dist(a) - dist(b))[0];
+  if(kmDesdeDeposito(mejor) > KM_LEJOS) return null;
+  return {lat: mejor.lat, lon: mejor.lon, approx: false, fuente: 'georef'};
+}
+async function opUbicar(parada, ref){
+  if(!direccionCorrections[parada.direccion]){
+    const g = await opGeoref(parada.direccion, ref);
+    if(g) return g;
+  }
+  return geocodeAddr(parada.direccion, parada.cliente);
+}
+
 async function opAnalizar(){
   let paradas = [], titulo = '';
   if(opS.modo === 'hoja'){
@@ -2241,7 +2297,9 @@ async function opAnalizar(){
   for(let i = 0; i < lista.length; i++){
     if(st) st.textContent = `Ubicando direcciones en el mapa... (${i+1}/${lista.length}). Tarda ~1 segundo por dirección nueva.`;
     const t0 = Date.now();
-    const p = (lista[i].lat != null) ? {lat: lista[i].lat, lon: lista[i].lon, approx: false} : await geocodeAddr(lista[i].direccion, lista[i].cliente);
+    // Para direcciones sin localidad se elige la coincidencia más cerca de las paradas ya ubicadas
+    const ya = pts.slice(1), ref = ya.length ? {lat: ya.reduce((a, q) => a + q.lat, 0) / ya.length, lon: ya.reduce((a, q) => a + q.lon, 0) / ya.length} : null;
+    const p = (lista[i].lat != null) ? {lat: lista[i].lat, lon: lista[i].lon, approx: false} : await opUbicar(lista[i], ref);
     if(Date.now() - t0 > 80) await sleep(1000);
     // En un link de Maps el depósito suele ser la primera o la última parada: no se cuenta como entrega
     if(i > 0 && p && opS.modo === 'maps' && kmDesdeDeposito(p) < 0.4) continue;
@@ -2261,7 +2319,7 @@ async function opAnalizar(){
     titulo, pts, actual, opt, calles, perdidas, volver: opS.volver, lejosACerca: opS.lejosACerca,
     ext: opExtremos(M, actual), kmDepo: pts.map((_, i) => M[0][i]), origen: opS.modo === 'hoja' ? 'hoja' : (opS.modo === 'maps' ? 'maps' : 'lista'),
     kmA, kmO, crA: opCruces(pts, actual, opS.volver), crO: opCruces(pts, opt, opS.volver),
-    aprox: pts.filter(p => p.approx).length
+    aprox: pts.filter(p => p.approx).length, georef: pts.filter(p => p.fuente === 'georef').length
   };
   opS.running = false;
   renderAll();
@@ -2303,7 +2361,7 @@ function opResultadoHTML(R){
       <div class="op-kpi on"><div class="l">Orden sugerido</div><div class="v">${opFmt(R.kmO,1)} km</div><div class="s">${opFmt(R.kmO/n,1)} km por entrega · ${R.crO} cruce${R.crO===1?'':'s'}<br>${opFmt(lt(R.kmO),1)} L de gasoil · $${opFmt(gasoil(R.kmO))}</div></div>
       <div class="op-kpi"><div class="l">Ahorro de gasoil</div><div class="v">$${opFmt(plataMes)}/mes</div><div class="s">${opFmt(ahorroKm,1)} km y ${opFmt(ltDia,1)} L por día (${opFmt(pct,0)}% menos)<br>$${opFmt(plataDia)} por día</div></div>
     </div>
-    <p class="ad-meta">${opEsc(R.titulo)} · ${n} paradas ubicadas${R.volver ? ', con vuelta al depósito' : ', sin contar la vuelta'}. ${R.calles ? 'Km medidos por calle (OSRM).' : 'No se pudo medir por calle: km estimados en línea recta × 1,35.'} Gasoil: ${camion}, ${opFmt(opS.consumo,1)} L cada 100 km, a $${opFmt(opS.precioLitro)} el litro, ${opS.dias} días por mes (consumo estimado: cambialo por el real de cada camión). ${R.lejosACerca ? 'El orden sugerido arranca por el cliente más lejano al depósito y termina en el más cercano. ' : ''}Los cruces se cuentan sobre el mapa en línea recta.${R.aprox ? ` ${R.aprox} dirección(es) ubicadas de forma aproximada: revisalas en “Direcciones a revisar”.` : ''}</p>
+    <p class="ad-meta">${opEsc(R.titulo)} · ${n} paradas ubicadas${R.georef ? ` (${R.georef} con el buscador de direcciones del gobierno)` : ''}${R.volver ? ', con vuelta al depósito' : ', sin contar la vuelta'}. ${R.calles ? 'Km medidos por calle (OSRM).' : 'No se pudo medir por calle: km estimados en línea recta × 1,35.'} Gasoil: ${camion}, ${opFmt(opS.consumo,1)} L cada 100 km, a $${opFmt(opS.precioLitro)} el litro, ${opS.dias} días por mes (consumo estimado: cambialo por el real de cada camión). ${R.lejosACerca ? 'El orden sugerido arranca por el cliente más lejano al depósito y termina en el más cercano. ' : ''}Los cruces se cuentan sobre el mapa en línea recta.${R.aprox ? ` ${R.aprox} dirección(es) ubicadas de forma aproximada: revisalas en “Direcciones a revisar”.` : ''}</p>
     ${opAvisoRegla(R)}
     ${R.opt.join(',') === R.actual.join(',') ? `<div class="ad-load op-ok">✔ Probé otros órdenes saliendo de NOR${R.lejosACerca ? ' y respetando la regla' : ''}, y el recorrido ${R.origen === 'maps' ? 'del link' : (R.origen === 'lista' ? 'de la lista' : 'de la hoja de ruta')} ya es el más corto que encontré.</div>` : ''}
     ${R.perdidas.length ? `<div class="ad-load w">No pude ubicar ${R.perdidas.length} parada(s), quedaron afuera de la cuenta: ${R.perdidas.map(p => opEsc(p.cliente)).join(', ')}</div>` : ''}
