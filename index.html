@@ -511,6 +511,7 @@
   .op-list{list-style:none;margin:6px 0 0;padding:0;display:flex;flex-direction:column;gap:6px;}
   .op-list li{display:grid;grid-template-columns:24px 1fr;gap:8px;align-items:start;font-size:13.5px;}
   .op-list small{display:block;color:var(--text-muted);font-size:11.5px;}
+  .op-list li.op-depo .ad-n{background:#111;}
   .ad-assign{display:flex;flex-direction:column;gap:4px;margin:0;padding:0;list-style:none;}
   .ad-assign li{display:flex;justify-content:space-between;gap:8px;font-size:14px;border-top:1px solid var(--border);padding-top:4px;}
   .ad-why{font-size:11.5px;border-radius:999px;padding:1px 8px;background:var(--panel-3);color:var(--text-muted);white-space:nowrap;align-self:center;}
@@ -2094,9 +2095,11 @@ function opParsePegado(txt){
   });
 }
 
+const OP_DEPO_MAPS = 'Camino General Belgrano 2299, Lanús, Buenos Aires';
+const OP_DEPO_TXT = 'Camino Gral. Belgrano 2299, Lanús';
 function opMapsLinks(pts, orden, volver){
   const seq = [0, ...orden]; if(volver) seq.push(0);
-  const ll = i => `${pts[i].lat.toFixed(6)},${pts[i].lon.toFixed(6)}`;
+  const ll = i => i === 0 ? encodeURIComponent(OP_DEPO_MAPS) : `${pts[i].lat.toFixed(6)},${pts[i].lon.toFixed(6)}`;
   const links = [];
   for(let s = 0; s < seq.length - 1; s += 10){
     const tramo = seq.slice(s, Math.min(s + 11, seq.length));
@@ -2291,6 +2294,8 @@ function opResultadoHTML(R){
     return `<li><span class="ad-n">${k+1}</span><span><b>${opEsc(p.cliente)}</b><small>${opEsc(p.direccion)}${p.approx ? ' · <i>ubicación aproximada</i>' : ''}${otra ? ` · antes iba ${otra}°` : ''}</small></span></li>`;
   };
   const posHoja = {}; R.actual.forEach((i, k) => posHoja[i] = k + 1);
+  const depo = t => `<li class="op-depo"><span class="ad-n">●</span><span><b>${t}: NOR LOGÍSTICA (depósito)</b><small>${OP_DEPO_TXT}</small></span></li>`;
+  const lista = filas => depo('Salida') + filas + (R.volver ? depo('Vuelta') : '');
   const links = opMapsLinks(R.pts, R.opt, R.volver);
   return `
     <div class="op-kpis">
@@ -2300,6 +2305,7 @@ function opResultadoHTML(R){
     </div>
     <p class="ad-meta">${opEsc(R.titulo)} · ${n} paradas ubicadas${R.volver ? ', con vuelta al depósito' : ', sin contar la vuelta'}. ${R.calles ? 'Km medidos por calle (OSRM).' : 'No se pudo medir por calle: km estimados en línea recta × 1,35.'} Gasoil: ${camion}, ${opFmt(opS.consumo,1)} L cada 100 km, a $${opFmt(opS.precioLitro)} el litro, ${opS.dias} días por mes (consumo estimado: cambialo por el real de cada camión). ${R.lejosACerca ? 'El orden sugerido arranca por el cliente más lejano al depósito y termina en el más cercano. ' : ''}Los cruces se cuentan sobre el mapa en línea recta.${R.aprox ? ` ${R.aprox} dirección(es) ubicadas de forma aproximada: revisalas en “Direcciones a revisar”.` : ''}</p>
     ${opAvisoRegla(R)}
+    ${R.opt.join(',') === R.actual.join(',') ? `<div class="ad-load op-ok">✔ Probé otros órdenes saliendo de NOR${R.lejosACerca ? ' y respetando la regla' : ''}, y el recorrido ${R.origen === 'maps' ? 'del link' : (R.origen === 'lista' ? 'de la lista' : 'de la hoja de ruta')} ya es el más corto que encontré.</div>` : ''}
     ${R.perdidas.length ? `<div class="ad-load w">No pude ubicar ${R.perdidas.length} parada(s), quedaron afuera de la cuenta: ${R.perdidas.map(p => opEsc(p.cliente)).join(', ')}</div>` : ''}
     <div class="op-legend"><span><i class="a"></i>${R.origen === 'maps' ? 'Link de Maps' : (R.origen === 'lista' ? 'Orden de la lista' : 'Hoja de ruta')}</span><span><i class="o"></i>Orden sugerido</span></div>
     <div class="embed-map-wrap" style="display:block;"><div class="embed-map-canvas" id="opMap" style="height:420px;"></div><div class="embed-map-status" id="opMapStatus">Cargando mapa...</div></div>
@@ -2308,8 +2314,8 @@ function opResultadoHTML(R){
       <button class="ad-ghost" id="opCopy">Copiar orden sugerido</button>
     </div>
     <div class="op-cols">
-      <div class="ad-panel"><div class="ad-sub">Orden sugerido</div><ol class="op-list">${R.opt.map((i,k) => fila(i, k, posHoja[i] !== k + 1 ? posHoja[i] : null)).join('')}</ol></div>
-      <div class="ad-panel"><div class="ad-sub">${R.origen === 'maps' ? 'Orden del link de Maps' : (R.origen === 'lista' ? 'Orden de la lista' : 'Orden de la hoja de ruta')}</div><ol class="op-list">${R.actual.map((i,k) => fila(i, k)).join('')}</ol></div>
+      <div class="ad-panel"><div class="ad-sub">Orden sugerido</div><ol class="op-list">${lista(R.opt.map((i,k) => fila(i, k, posHoja[i] !== k + 1 ? posHoja[i] : null)).join(''))}</ol></div>
+      <div class="ad-panel"><div class="ad-sub">${R.origen === 'maps' ? 'Orden del link de Maps' : (R.origen === 'lista' ? 'Orden de la lista' : 'Orden de la hoja de ruta')}</div><ol class="op-list">${lista(R.actual.map((i,k) => fila(i, k)).join(''))}</ol></div>
     </div>`;
 }
 
@@ -2394,7 +2400,7 @@ function renderOptimizar(main){
   if(opS.res){
     const R = opS.res;
     document.getElementById('opCopy').addEventListener('click', () => {
-      const txt = R.opt.map((i, k) => `${k+1}. ${R.pts[i].cliente} — ${R.pts[i].direccion}`).join('\n');
+      const txt = [`Salida: NOR LOGÍSTICA — ${OP_DEPO_TXT}`, ...R.opt.map((i, k) => `${k+1}. ${R.pts[i].cliente} — ${R.pts[i].direccion}`), ...(R.volver ? [`Vuelta: NOR LOGÍSTICA — ${OP_DEPO_TXT}`] : [])].join('\n');
       navigator.clipboard.writeText(txt).then(() => showToast('Orden copiado', 'success'), () => showToast('No se pudo copiar', 'error'));
     });
     opDibujarMapa(R);
