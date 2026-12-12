@@ -895,7 +895,7 @@ function renderMain(){
   `;
 }
 
-const ORIGEN_NOR = 'Camino General Belgrano 2299, Argentina';
+const ORIGEN_NOR = 'Camino General Belgrano 2299, Quilmes Oeste, Buenos Aires, Argentina';
 
 function encAddr(s){
   return s.replace(/&/g, 'y').replace(/#/g, '').replace(/\s+/g, '+');
@@ -930,7 +930,7 @@ function esBuenosAires(r){
   const st = ((r.address && (r.address.state || r.address.city)) || r.display_name || '');
   return /buenos aires/i.test(st);
 }
-const DEPOSITO_NOR = {lat: -34.7016, lon: -58.3629}; // Camino Gral. Belgrano 2299, Lanús Este
+const DEPOSITO_NOR = {lat: -34.7560, lon: -58.3000}; // Cno. Gral. Belgrano 2299, B1879 Quilmes Oeste
 const KM_LEJOS = 150; // más lejos que esto desde el depósito se marca para revisar
 function kmDesdeDeposito(p){
   const toR = x => x * Math.PI / 180, dLat = toR(p.lat - DEPOSITO_NOR.lat), dLon = toR(p.lon - DEPOSITO_NOR.lon);
@@ -2095,8 +2095,8 @@ function opParsePegado(txt){
   });
 }
 
-const OP_DEPO_MAPS = 'Camino General Belgrano 2299, Lanús, Buenos Aires';
-const OP_DEPO_TXT = 'Camino Gral. Belgrano 2299, Lanús';
+const OP_DEPO_MAPS = 'Camino General Belgrano 2299, B1879 Quilmes Oeste, Buenos Aires';
+const OP_DEPO_TXT = 'Cno. Gral. Belgrano 2299, Quilmes Oeste';
 function opMapsLinks(pts, orden, volver){
   const seq = [0, ...orden]; if(volver) seq.push(0);
   const ll = i => i === 0 ? encodeURIComponent(OP_DEPO_MAPS) : `${pts[i].lat.toFixed(6)},${pts[i].lon.toFixed(6)}`;
