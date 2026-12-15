@@ -562,6 +562,29 @@
   .ad-assign li{display:flex;justify-content:space-between;gap:8px;font-size:14px;border-top:1px solid var(--border);padding-top:4px;}
   .ad-why{font-size:11.5px;border-radius:999px;padding:1px 8px;background:var(--panel-3);color:var(--text-muted);white-space:nowrap;align-self:center;}
   .ad-why.w{background:#FBEFD0;color:#8A5A00;}
+  /* Anticipar repartos y capacidad */
+  .an-hojas{display:flex;flex-direction:column;gap:8px;margin:10px 0;}
+  .an-arch{font-size:13.5px;border:1px solid var(--border);border-radius:8px;padding:8px 10px;background:var(--panel-2);}
+  .an-arch label.op-chk{display:flex;align-items:center;gap:8px;margin-top:6px;font-size:13px;color:var(--text);}
+  .an-arch label.op-chk input{width:18px;height:18px;margin:0;flex:none;}
+  .an-quitar{font-size:12px;color:var(--text-muted);cursor:pointer;text-decoration:underline;margin-left:6px;}
+  .an-subir input[type=file]{font-size:14px;}
+  .an-cap{margin-top:12px;font-size:13.5px;}
+  .an-cap summary{cursor:pointer;font-weight:600;}
+  .an-dias{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0;}
+  .an-dia{font-size:13px;border:1px solid var(--border);border-radius:999px;padding:5px 10px;background:var(--panel);color:var(--text);text-decoration:none;}
+  .an-dia.w{background:#FBEFD0;border-color:#E3C56F;color:#6B4600;}
+  .an-h2{font-size:18px;margin:18px 0 8px;}
+  .an-lista{display:flex;flex-direction:column;gap:12px;}
+  .an-ctrl{display:flex;gap:10px;flex-wrap:wrap;}
+  .an-ctrl label{flex:1 1 150px;font-size:12.5px;color:var(--text-muted);}
+  .an-ctrl select{width:100%;font:14px 'Inter',sans-serif;color:var(--text);background:var(--panel-2);border:1px solid var(--border);border-radius:8px;padding:8px;margin-top:4px;}
+  .an-tabla{overflow-x:auto;-webkit-overflow-scrolling:touch;}
+  .an-tabla .ad-table{font-size:12.5px;min-width:860px;}
+  .an-tabla .ad-table td{vertical-align:top;white-space:normal;}
+  .an-tabla .ad-table td small{display:block;color:var(--text-muted);font-size:11.5px;margin-top:2px;}
+  .an-mover{font:12px 'Inter',sans-serif;max-width:150px;padding:4px;border:1px solid var(--border);border-radius:6px;background:var(--panel-2);color:var(--text);}
+  .rt-lista .rt-kg{flex:none;width:78px;margin:0;padding:6px 8px;font-size:13px;}
   .ad-table{width:100%;border-collapse:collapse;font-size:14px;}
   .ad-table th,.ad-table td{text-align:left;padding:7px 6px;border-bottom:1px solid var(--border);}
   .ad-table th{font-size:12px;color:var(--text-muted);font-weight:600;}
@@ -602,6 +625,7 @@
 <nav class="tabbar">
   <div class="tab" data-tab="rutas">Rutas</div>
   <div class="tab" data-tab="armar">Armar el día</div>
+  <div class="tab" data-tab="anticipar">Anticipar repartos</div>
   <div class="tab" data-tab="optimizar">Optimizar ruta</div>
   <div class="tab" data-tab="direcciones">Direcciones a revisar <span id="dirProblemCount" class="tab-badge" style="display:none;">0</span></div>
 </nav>
@@ -625,7 +649,7 @@
 <script src="datos.js?v=20261212p" onerror="document.body.insertAdjacentHTML('afterbegin','<p style=&quot;padding:16px;background:#fee;color:#900;font:15px sans-serif;&quot;>No se pudieron cargar los datos. Recargá la página.</p>')"></script>
 <script>
 // Si el celular muestra una copia vieja de la página, se recarga sola con la versión nueva
-const APP_VER = '20261215u';
+const APP_VER = '20261215v';
 (function(){
   try{
     fetch(location.pathname + '?nc=' + Date.now(), {cache: 'no-store'}).then(r => r.ok ? r.text() : '').then(t => {
@@ -972,6 +996,7 @@ function renderMain(){
 
   if(state.tab === 'armar'){ renderArmarDia(main); return; }
   if(state.tab === 'optimizar'){ renderOptimizar(main); return; }
+  if(state.tab === 'anticipar'){ renderAnticipar(main); return; }
   if(state.tab === 'direcciones'){ renderDireccionesProblema(main); return; }
 
   // Pantalla de inicio: solo el buscador, sin listar choferes ni patrones.
@@ -2798,13 +2823,468 @@ function rtRenderBarra(){
 function rtFuenteHTML(){
   if(!rtElegidos.length) return `<div class="rt-vacio"><b>Todavía no elegiste clientes.</b> Buscá un cliente arriba (nombre, dirección o localidad) y tocá <b>“+ Agregar a la ruta”</b>. Podés buscar y agregar todos los que quieras; la lista se guarda.</div>`;
   return `<div><b>Clientes elegidos</b> (${rtElegidos.length}) · la ruta sale de NOR. Para sumar más, buscalos arriba y tocá “+ Agregar a la ruta”.</div>
-    <ol class="rt-lista">${rtElegidos.map((e, i) => `<li><span class="n">${i + 1}</span><span class="t"><b>${esc(e.cliente)}</b><small>${esc(displayAddressFor(e.cliente, e.direccion))} <a class="addr-edit" data-editcli="${esc(e.cliente)}" data-editdir="${esc(displayAddressFor(e.cliente, e.direccion))}" style="cursor:pointer;" title="Corregir dirección">✏️</a></small></span>${i > 0 ? `<button data-rtup="${i}" title="Subir">↑</button>` : ''}<button data-rtdel="${i}" title="Quitar">✕</button></li>`).join('')}</ol>
+    <ol class="rt-lista">${rtElegidos.map((e, i) => `<li><span class="n">${i + 1}</span><span class="t"><b>${esc(e.cliente)}</b><small>${esc(displayAddressFor(e.cliente, e.direccion))} <a class="addr-edit" data-editcli="${esc(e.cliente)}" data-editdir="${esc(displayAddressFor(e.cliente, e.direccion))}" style="cursor:pointer;" title="Corregir dirección">✏️</a></small></span><input class="rt-kg" type="number" min="0" step="0.1" inputmode="decimal" data-rtkg="${i}" value="${+e.kg > 0 ? e.kg : ''}" placeholder="kg" title="Kilos de este cliente">${i > 0 ? `<button data-rtup="${i}" title="Subir">↑</button>` : ''}<button data-rtdel="${i}" title="Quitar">✕</button></li>`).join('')}</ol>
     <div class="ad-row"><button class="ad-ghost" id="rtVaciar">Vaciar la lista</button></div>`;
 }
 function rtWireFuente(root){
   root.querySelectorAll('[data-rtdel]').forEach(b => b.addEventListener('click', () => { rtElegidos.splice(+b.dataset.rtdel, 1); rtGuardar(); renderAll(); }));
   root.querySelectorAll('[data-rtup]').forEach(b => b.addEventListener('click', () => { const i = +b.dataset.rtup; [rtElegidos[i - 1], rtElegidos[i]] = [rtElegidos[i], rtElegidos[i - 1]]; rtGuardar(); renderAll(); }));
+  root.querySelectorAll('[data-rtkg]').forEach(inp => inp.addEventListener('change', () => {
+    const e = rtElegidos[+inp.dataset.rtkg], v = parseFloat(String(inp.value).replace(',', '.'));
+    if(!e) return;
+    if(v > 0) e.kg = v; else delete e.kg;
+    try{ localStorage.setItem(RT_KEY, JSON.stringify(rtElegidos)); }catch(err){}
+    const c = document.getElementById('opCarga'); if(c) c.innerHTML = opCargaHTML();
+  }));
   const v = root.querySelector('#rtVaciar'); if(v) v.addEventListener('click', () => { if(confirm('¿Vaciar los clientes elegidos?')){ rtElegidos = []; rtGuardar(); renderAll(); } });
+}
+
+// ---------- Capacidad de los camiones (kg). Se guarda en el celular ----------
+const CAP_KEY = 'nor_capacidad_camiones', CAM_CHOFER_KEY = 'nor_camion_por_chofer';
+const lsLeer = (k, def) => { try{ const v = JSON.parse(localStorage.getItem(k) || 'null'); return v == null ? def : v; }catch(e){ return def; } };
+const lsGuardar = (k, v) => { try{ localStorage.setItem(k, JSON.stringify(v)); return true; }catch(e){ return false; } };
+let capKg = lsLeer(CAP_KEY, {});          // {mb710: 4000, ...} lo que carga cada tipo de camión
+let camPorChofer = lsLeer(CAM_CHOFER_KEY, {}); // chofer -> tipo de camión que usa
+const capDe = tipo => { const v = +capKg[tipo]; return v > 0 ? v : null; };
+const camNombre = tipo => (OP_CAMIONES.find(c => c.id === tipo) || {}).nombre || '';
+const kgFmt = (n, d = 0) => Number(n || 0).toLocaleString('es-AR', {minimumFractionDigits: 0, maximumFractionDigits: d});
+
+// Aviso de carga: contra la capacidad del camión elegido; si no está cargada, contra lo que suele llevar el chofer
+function capAviso(kg, tipo, chofer){
+  const cap = tipo ? capDe(tipo) : null;
+  if(cap){
+    const pct = Math.round(kg / cap * 100);
+    if(kg > cap) return {w: true, html: `⚠ <b>No entra en el ${opEsc(camNombre(tipo))}</b>: lleva ${kgFmt(kg)} kg y el camión carga ${kgFmt(cap)} kg. Sobran <b>${kgFmt(kg - cap)} kg</b>: pasá algún cliente a otro camión.`};
+    return {w: false, ok: true, html: `✔ Entra en el ${opEsc(camNombre(tipo))}: ${kgFmt(kg)} de ${kgFmt(cap)} kg (${pct}%)${pct >= 90 ? ', queda justo' : ''}.`};
+  }
+  const st = chofer ? anStatsChofer(chofer) : null;
+  const pedir = tipo ? ` Cargá cuántos kg lleva el ${opEsc(camNombre(tipo))} para saber si entra.` : ' Elegí el camión para saber si entra.';
+  if(st && st.n >= 5){
+    if(kg > st.p90) return {w: true, html: `⚠ Lleva <b>${kgFmt(kg)} kg</b>, más de lo que suele llevar ${opEsc(anNombreChofer(chofer))}: 9 de cada 10 de sus repartos van con menos de ${kgFmt(st.p90)} kg (lo máximo en el año fue ${kgFmt(st.max)} kg).${pedir}`};
+    return {w: false, html: `Lleva ${kgFmt(kg)} kg: está dentro de lo que suele llevar ${opEsc(anNombreChofer(chofer))} (9 de cada 10 de sus repartos van con menos de ${kgFmt(st.p90)} kg).${pedir}`};
+  }
+  return {w: false, html: `Lleva ${kgFmt(kg)} kg.${pedir}`};
+}
+function capCamposHTML(){
+  return `<details class="an-cap"><summary>Capacidad de los camiones (kg)</summary>
+    <p class="ad-meta">Poné cuántos kilos carga cada tipo de camión. Queda guardado en este celular y se usa para avisarte si un reparto no entra.</p>
+    <div class="op-params">${OP_CAMIONES.map(c => `<label>${opEsc(c.nombre)}<input type="number" min="0" step="100" inputmode="numeric" data-capkg="${c.id}" value="${capKg[c.id] || ''}" placeholder="kg"></label>`).join('')}</div></details>`;
+}
+function capWire(root, despues){
+  root.querySelectorAll('[data-capkg]').forEach(e => e.addEventListener('change', () => {
+    const v = parseFloat(e.value);
+    if(v > 0) capKg[e.dataset.capkg] = v; else delete capKg[e.dataset.capkg];
+    lsGuardar(CAP_KEY, capKg); if(despues) despues();
+  }));
+}
+
+// ---------- Anticipar repartos: desde la guía de Lactear o el detalle de Tremblay ----------
+const AN_DIAS = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
+// "Patrones repartos 2026", hoja "Tardanza por día de factura": según la empresa y el día de la factura, en qué días suele salir (%)
+const AN_TARDANZA = {"TREMBLAY":{"Sábado":[["Lunes",57],["Martes",27],["Miércoles",13]],"Viernes":[["Lunes",42],["Martes",36],["Miércoles",13]],"Jueves":[["Sábado",51],["Viernes",20],["Lunes",9]],"Miércoles":[["Viernes",54],["Sábado",29],["Jueves",11]],"Martes":[["Viernes",72],["Sábado",17],["Miércoles",8]],"Lunes":[["Jueves",39],["Martes",28],["Lunes",17]]},"NOR":{"Jueves":[["Viernes",75],["Jueves",15],["Sábado",9]],"Lunes":[["Martes",64],["Miércoles",12],["Lunes",11]],"Martes":[["Miércoles",63],["Martes",23],["Jueves",11]],"Miércoles":[["Jueves",84],["Miércoles",7],["Viernes",7]],"Sábado":[["Sábado",51],["Lunes",42],["Martes",5]],"Viernes":[["Sábado",85],["Viernes",11],["Lunes",2]]},"LACTEAR":{"Martes":[["Jueves",54],["Miércoles",33],["Viernes",10]],"Miércoles":[["Jueves",39],["Viernes",17],["Lunes",17]],"Jueves":[["Martes",31],["Lunes",30],["Viernes",16]],"Viernes":[["Sábado",74],["Martes",12],["Lunes",9]],"Lunes":[["Miércoles",51],["Jueves",38],["Martes",7]]},"ALLOA":{"Jueves":[["Miércoles",46],["Jueves",21],["Martes",21]],"Miércoles":[["Miércoles",63],["Martes",16],["Lunes",16]],"Martes":[["Lunes",43],["Martes",28],["Sábado",14]],"Viernes":[["Miércoles",37],["Jueves",22],["Lunes",20]],"Lunes":[["Lunes",31],["Miércoles",21],["Viernes",20]]},"SAVAZ":{"Jueves":[["Miércoles",35],["Martes",25],["Lunes",22]],"Sábado":[["Miércoles",62],["Martes",24],["Jueves",12]],"Miércoles":[["Lunes",57],["Martes",23],["Sábado",10]]},"CLUCELAT":{"Viernes":[["Miércoles",31],["Lunes",25],["Martes",21]],"Jueves":[["Miércoles",28],["Martes",19],["Lunes",17]],"Martes":[["Miércoles",55],["Jueves",29],["Lunes",8]],"Lunes":[["Miércoles",46],["Martes",38],["Jueves",12]],"Miércoles":[["Lunes",29],["Jueves",27],["Martes",19]]},"LA ITALIANA":{"Viernes":[["Lunes",41],["Martes",40],["Miércoles",12]],"Jueves":[["Lunes",40],["Martes",38],["Miércoles",17]]},"LEIGLAC":{"Jueves":[["Miércoles",46],["Jueves",22],["Martes",16]],"Viernes":[["Miércoles",37],["Martes",29],["Jueves",20]]},"SANTA CLARA":{"Jueves":[["Miércoles",41],["Martes",30],["Jueves",12]],"Martes":[["Jueves",46],["Miércoles",32],["Martes",15]],"Miércoles":[["Jueves",33],["Miércoles",27],["Viernes",20]],"Viernes":[["Miércoles",41],["Martes",29],["Lunes",12]],"Lunes":[["Miércoles",54],["Jueves",25],["Martes",14]],"Sábado":[["Miércoles",45],["Jueves",36],["Martes",9]]},"ALMA LACTEA":{"Jueves":[["Martes",37],["Lunes",28],["Miércoles",25]],"Miércoles":[["Lunes",41],["Martes",36],["Miércoles",16]],"Martes":[["Martes",44],["Lunes",22],["Viernes",11]],"Viernes":[["Miércoles",41],["Lunes",26],["Martes",24]]},"LAS CUATRO ESQUINAS":{"Miércoles":[["Lunes",26],["Viernes",21],["Martes",19]],"Jueves":[["Miércoles",24],["Martes",24],["Lunes",22]]},"GLORIA":{"Lunes":[["Miércoles",90],["Martes",10]],"Viernes":[["Miércoles",43],["Martes",37],["Lunes",13]]},"LACTEOS PREMIUM":{"Martes":[["Lunes",30],["Martes",25],["Jueves",22]],"Miércoles":[["Miércoles",45],["Lunes",34],["Martes",21]],"Jueves":[["Martes",40],["Lunes",30],["Miércoles",18]]},"ESTANCIA DE ORO":{"Viernes":[["Miércoles",81],["Jueves",11],["Martes",5]],"Martes":[["Miércoles",89],["Jueves",8],["Martes",3]]},"CERUTTI":{"Jueves":[["Miércoles",40],["Martes",30],["Sábado",30]],"Miércoles":[["Viernes",36],["Sábado",33],["Martes",11]]},"SUR":{"Jueves":[["Viernes",96],["Sábado",4]]},"HERBAL":{"Martes":[["Martes",55],["Lunes",18],["Jueves",15]]},"RICOLACT":{"Martes":[["Martes",89],["Lunes",8],["Viernes",2]]}};
+const AN_NO_CHOFER = /^(DEPOSITO|COMPAS|INSUMOS|DEVOLUCIONES)$/;
+const AN_KEY = 'nor_anticipar';
+const anS = lsLeer(AN_KEY, null) || {archivos: [], diaFijo: '', res: null};
+anS.cargando = false; anS.armando = false;
+function anGuardar(){
+  const {cargando, armando, ...resto} = anS;
+  if(!lsGuardar(AN_KEY, resto)) showToast('No se pudo guardar el armado en el celular (es muy grande)', 'error');
+}
+
+// Fechas: se trabaja con el número de día (sin horas) para no tener problemas de zona horaria
+const anDiaNum = (y, m, d) => Math.round(Date.UTC(y, m - 1, d) / 86400000);
+const anDeNum = n => new Date(n * 86400000);
+const anDow = n => (anDeNum(n).getUTCDay() + 6) % 7; // 0 = lunes ... 6 = domingo
+const anFechaTxt = n => { const d = anDeNum(n); return String(d.getUTCDate()).padStart(2, '0') + '/' + String(d.getUTCMonth() + 1).padStart(2, '0'); };
+const anDiaTxt = n => (anDow(n) < 6 ? AN_DIAS[anDow(n)] : 'Domingo') + ' ' + anFechaTxt(n);
+const anHoy = () => { const d = new Date(); return anDiaNum(d.getFullYear(), d.getMonth() + 1, d.getDate()); };
+function anFechaHist(f){ const [d, m, y] = String(f).split('/').map(Number); return anDiaNum(y < 100 ? 2000 + y : y, m, d); }
+
+let AN_IDX = null;
+function anIdx(){
+  if(AN_IDX) return AN_IDX;
+  const H = (DATA.stats && DATA.stats.historial_clientes) || {};
+  const hasta = anFechaHist(DATA.hasta || '01/01/2026');
+  const cli = new Map(), ultimo = new Map(), rep = new Map();
+  for(const nom in H){
+    const k = opClaveCliente(nom);
+    if(!cli.has(k)) cli.set(k, []);
+    const L = cli.get(k);
+    H[nom].forEach(e => {
+      const n = anFechaHist(e.fecha), ch = String(e.chofer || '').trim();
+      L.push({n, dow: anDow(n), chofer: ch, real: !!ch && !AN_NO_CHOFER.test(ch)});
+      if(!ch || AN_NO_CHOFER.test(ch)) return;
+      if(!ultimo.has(ch) || ultimo.get(ch) < n) ultimo.set(ch, n);
+      if(n >= anDiaNum(2026, 1, 1) && e.nro_rto){ const kk = ch + '|' + e.nro_rto; rep.set(kk, (rep.get(kk) || 0) + (+e.kilos || 0)); }
+    });
+  }
+  // Choferes que trabajaron en los últimos 10 días de los datos (así no se sugiere a alguien que ya no está)
+  const activos = [...ultimo].filter(([, n]) => n >= hasta - 10).map(([c]) => c).sort();
+  const cargas = new Map();
+  rep.forEach((kg, kk) => { const c = kk.split('|')[0]; if(!cargas.has(c)) cargas.set(c, []); cargas.get(c).push(kg); });
+  const stats = new Map();
+  cargas.forEach((arr, c) => { arr.sort((a, b) => a - b); stats.set(c, {n: arr.length, p90: arr[Math.min(arr.length - 1, Math.floor(arr.length * 0.9))], max: arr[arr.length - 1]}); });
+  // Totales por cliente (dirección más usada), para completar localidades que vienen vacías o con #N/D
+  const tot = new Map();
+  Object.entries((DATA.stats && DATA.stats.cliente_totales) || {}).forEach(([nom, v]) => { const k = opClaveCliente(nom); if(!tot.has(k) || (tot.get(k).visitas || 0) < (v.visitas || 0)) tot.set(k, v); });
+  AN_IDX = {cli, activos, stats, hasta, tot, desdeChofer: hasta - 91};
+  return AN_IDX;
+}
+const anStatsChofer = c => anIdx().stats.get(c) || null;
+const anPrimera = s => adNorm(s).split(' ')[0] || '';
+function anNombreChofer(c){
+  if(!c) return 'Sin chofer';
+  const p = anPrimera(c), d = PLAN_DIA.drivers.find(x => anPrimera(x) === p);
+  if(d) return d;
+  return String(c).toLowerCase().replace(/(^|[\s(,])\S/g, m => m.toUpperCase()).replace(/\s*,\s*/g, ', ');
+}
+function anPatente(c){
+  const nom = anNombreChofer(c);
+  for(const dd of PLAN_DIA.plan) for(const x of dd) if(x.c === nom && x.p) return x.p;
+  return '';
+}
+// Chofer del historial (ULISES SARMIENTO) que corresponde a un chofer de "Armar el día" (Ulises Sarmiento)
+function anChoferDePlan(nom){ const p = anPrimera(nom); return anIdx().activos.find(c => anPrimera(c) === p) || null; }
+function anHistCliente(nombre){
+  const I = anIdx(), k = opClaveCliente(nombre);
+  if(I.cli.has(k)) return I.cli.get(k);
+  if(k.split(' ').length >= 2){
+    const ks = [...I.cli.keys()].filter(x => x.startsWith(k + ' ') || k.startsWith(x + ' '));
+    if(ks.length && ks.length <= 3) return ks.flatMap(x => I.cli.get(x));
+  }
+  return [];
+}
+
+function anEmpresa(e){
+  const t = _stripAccents(String(e || '')).toUpperCase().replace(/[^A-Z ]/g, ' ').replace(/\s+/g, ' ').trim();
+  const k = Object.keys(AN_TARDANZA).find(x => t.includes(x));
+  return k || t.replace(/\b(S ?R ?L|S ?A|SRL|SA)\b.*$/, '').trim() || 'SIN EMPRESA';
+}
+const anTitulo = s => String(s).toLowerCase().replace(/(^|\s)\S/g, m => m.toUpperCase());
+const AN_CABA = /^(CABA|C A B A|CAPITAL|CAPITAL FEDERAL|CIUDAD AUTONOMA( DE)?( BUENOS)?( AIRES?)?|CIUDAD DE BUENOS AIRES|BUENOS AIRES CAPITAL)$/;
+function anLocNorm(l){
+  const t = _stripAccents(String(l || '')).toUpperCase().replace(/\(.*$/, '').replace(/[^A-Z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
+  return AN_CABA.test(t) ? 'CABA' : t;
+}
+// Localidad de la fila; si viene vacía, "0" o #N/D, se saca de la dirección o del historial del cliente
+function anLocalidad(loc, dir, cliente){
+  const l = String(loc == null ? '' : loc).trim();
+  if(l && !/^(#N\/?A|#N\/?D|0|-|N\/?D)$/i.test(l)) return {loc: l};
+  const m = String(dir || '').match(/\b\d{4}\s+(.+?)\s+ARGENTINA\s*$/i);
+  if(m && /[a-z]{3}/i.test(m[1])) return {loc: anTitulo(m[1].trim()), dud: `La localidad venía "${l || 'vacía'}": usé ${anTitulo(m[1].trim())}, de la dirección`};
+  const t = anIdx().tot.get(opClaveCliente(cliente));
+  if(t && t.direccion && t.direccion.includes(',')){
+    const x = t.direccion.split(',').pop().trim();
+    if(x) return {loc: x, dud: `La localidad venía "${l || 'vacía'}": usé ${x}, como en el historial del cliente`};
+  }
+  return {loc: '', dud: `La localidad venía "${l || 'vacía'}" y no la pude completar`};
+}
+
+// ---- Lectura del Excel (se usa la librería SheetJS, guardada en el repo) ----
+let anXlsxPromesa = null;
+function anCargarXLSX(){
+  if(window.XLSX) return Promise.resolve(window.XLSX);
+  if(!anXlsxPromesa) anXlsxPromesa = new Promise((ok, mal) => {
+    const s = document.createElement('script'); s.src = 'vendor/xlsx.full.min.js';
+    s.onload = () => ok(window.XLSX); s.onerror = () => { anXlsxPromesa = null; mal(new Error('xlsx')); };
+    document.head.appendChild(s);
+  });
+  return anXlsxPromesa;
+}
+const anCab = c => _stripAccents(String(c == null ? '' : c)).toUpperCase().replace(/\s+/g, ' ').trim();
+const AN_COLS = {fecha: /^FECHA/, cliente: /^CLIENTE/, kg: /^(KG|KILOS|PESO)/, comp: /COMPROBANTE|^N[°º.]?\s*(DE )?(FACTURA|REMITO)|^FACTURA|^REMITO/, zona: /^ZONA/, empresa: /^EMPRESA/, dir: /^DIRECCION|^DOMICILIO/, loc: /^LOCALIDAD/};
+function anNum(v){
+  if(typeof v === 'number') return v;
+  const t = String(v == null ? '' : v).trim(); if(!t) return NaN;
+  return parseFloat(/,\d{1,3}$/.test(t) ? t.replace(/\./g, '').replace(',', '.') : t.replace(/,/g, ''));
+}
+function anFechaCelda(v){
+  if(v instanceof Date) return anDiaNum(v.getFullYear(), v.getMonth() + 1, v.getDate());
+  if(typeof v === 'number' && v > 30000 && v < 80000) return Math.round(v) - 25569; // número de serie de Excel
+  const m = String(v || '').match(/(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{2,4})/);
+  if(m) return anDiaNum(+m[3] < 100 ? 2000 + +m[3] : +m[3], +m[2], +m[1]);
+  return null;
+}
+function anLeerLibro(wb, archivo){
+  const hojas = [];
+  wb.SheetNames.forEach(sn => {
+    const rows = XLSX.utils.sheet_to_json(wb.Sheets[sn], {header: 1, raw: true, defval: ''});
+    let h = -1, col = null;
+    for(let i = 0; i < Math.min(rows.length, 20) && h < 0; i++){
+      const c = {};
+      rows[i].forEach((v, j) => { const t = anCab(v); for(const k in AN_COLS) if(c[k] == null && AN_COLS[k].test(t)) c[k] = j; });
+      if(c.cliente != null && c.kg != null){ h = i; col = c; }
+    }
+    if(h < 0) return;
+    const filas = [];
+    let fechaMax = null;
+    rows.slice(h + 1).forEach(r => {
+      const cliente = String(r[col.cliente] == null ? '' : r[col.cliente]).trim();
+      const kg = anNum(r[col.kg]);
+      if(!cliente || !(kg > 0) || /^TOTAL/i.test(cliente)) return;
+      const f = col.fecha != null ? anFechaCelda(r[col.fecha]) : null;
+      const g = c => col[c] != null ? String(r[col[c]] == null ? '' : r[col[c]]).trim() : '';
+      filas.push({cliente, kg: Math.round(kg * 100) / 100, f, comp: g('comp'), zona: g('zona'), empresa: g('empresa'), dir: g('dir'), loc: g('loc')});
+      if(f && (fechaMax == null || f > fechaMax)) fechaMax = f;
+    });
+    if(filas.length) hojas.push({hoja: sn, filas, fechaMax, sel: true});
+  });
+  // Por defecto se usan las hojas de la fecha más nueva del archivo (el detalle de Tremblay repite los días anteriores)
+  const fm = Math.max(...hojas.map(x => x.fechaMax || 0));
+  if(fm > 0) hojas.forEach(x => { x.sel = !x.fechaMax || x.fechaMax === fm; });
+  return {archivo, hojas};
+}
+async function anSubir(files){
+  if(!files || !files.length) return;
+  anS.cargando = true; renderAll();
+  try{
+    await anCargarXLSX();
+    for(const file of files){
+      const buf = await file.arrayBuffer();
+      let wb;
+      try{ wb = XLSX.read(buf, {type: 'array', cellDates: true}); }catch(e){ showToast(`No pude abrir ${file.name}`, 'error'); continue; }
+      const lib = anLeerLibro(wb, file.name);
+      if(!lib.hojas.length){ showToast(`${file.name}: no encontré columnas CLIENTE y KG / KILOS`, 'error'); continue; }
+      anS.archivos = anS.archivos.filter(a => a.archivo !== file.name);
+      anS.archivos.push(lib);
+    }
+  }catch(e){ showToast('No se pudo cargar el lector de Excel. Revisá la conexión y probá de nuevo.', 'error'); }
+  anS.cargando = false; anS.res = null; anGuardar(); renderAll();
+}
+
+// ---- Día de salida ----
+function anDiaSalida(st){
+  if(anS.diaFijo) return {n: +anS.diaFijo, why: 'día elegido a mano'};
+  const f = st.f || anHoy(), dowF = anDow(f), emp = st.empresa;
+  const reglas = (AN_TARDANZA[emp] || {})[dowF < 6 ? AN_DIAS[dowF] : 'Lunes'];
+  const proximo = dia => { let n = f + 1; while(anDow(n) !== dia) n++; return n; };
+  if(!reglas || !reglas.length){ let n = f + 1; if(anDow(n) === 6) n++; return {n, why: `${anTitulo(emp)}: sin historial de la empresa, va al día hábil siguiente`}; }
+  const H = anHistCliente(st.cliente).filter(e => e.n >= anDiaNum(2026, 1, 1) && e.dow < 6), tot = H.length;
+  if(tot >= 3){
+    const cuenta = AN_DIAS.map((_, i) => H.filter(e => e.dow === i).length);
+    const ventana = reglas.map(r => AN_DIAS.indexOf(r[0]));
+    const hab = cuenta.indexOf(Math.max(...cuenta));
+    if(cuenta[hab] / tot >= 0.6 && ventana.includes(hab)) return {n: proximo(hab), why: `cliente: sale los ${AN_DIAS[hab].toLowerCase()} (${cuenta[hab]} de ${tot} veces)`};
+  }
+  const d = AN_DIAS.indexOf(reglas[0][0]);
+  return {n: proximo(d), why: `${anTitulo(emp)} factura ${AN_DIAS[dowF] ? AN_DIAS[dowF].toLowerCase() : 'domingo'}: sale ${reglas[0][0].toLowerCase()} el ${reglas[0][1]}% de las veces`};
+}
+// ---- Chofer: el que más fue al cliente en las últimas 13 semanas (primero ese día de la semana); si no, el de la localidad ----
+function anChoferSug(st, dia){
+  const I = anIdx(), act = new Set(I.activos);
+  const H = anHistCliente(st.cliente).filter(e => e.real && e.n >= I.desdeChofer && act.has(e.chofer));
+  const contar = arr => { const m = new Map(); arr.forEach(e => m.set(e.chofer, (m.get(e.chofer) || 0) + 1)); return [...m].sort((a, b) => b[1] - a[1]); };
+  const mismo = contar(H.filter(e => e.dow === dia));
+  if(mismo.length) return {c: mismo[0][0], peso: 2, why: `cliente: ${mismo[0][1]} de ${H.filter(e => e.dow === dia).length} salidas de los ${AN_DIAS[dia].toLowerCase()}`};
+  const todos = contar(H);
+  if(todos.length) return {c: todos[0][0], peso: 1.5, why: `cliente: ${todos[0][1]} de ${H.length} salidas desde ${anFechaTxt(I.desdeChofer)}`};
+  const ln = adNorm(st.locN);
+  let best = null;
+  if(ln && dia < 6) (PLAN_DIA.plan[dia] || []).forEach(x => {
+    const g = x.all.find(l => adNorm(anLocNorm(l[0])) === ln);
+    const c = anChoferDePlan(x.c);
+    if(g && c && (!best || g[1] > best.p)) best = {c, p: g[1], nom: x.c};
+  });
+  if(best) return {c: best.c, peso: 1, why: `localidad: ${best.nom} va a ${anTitulo(st.locN)} en el ${Math.round(best.p * 100)}% de sus ${AN_DIAS[dia].toLowerCase()}`};
+  return {c: '', peso: 0, why: 'sin historial del cliente ni de la localidad ese día'};
+}
+
+// ---- Ubicación aproximada (centro de la localidad) para ordenar de lo más lejos a lo más cerca ----
+const AN_CENTRO_CABA = {lat: -34.6118, lon: -58.4173};
+async function anUbicarLoc(loc){
+  const n = anLocNorm(loc);
+  if(!n) return null;
+  if(n === 'CABA') return AN_CENTRO_CABA;
+  let p = await opLocalidad(n);
+  if(!p){ const dentro = (String(loc).match(/\(([^)]+)/) || [])[1]; if(dentro) p = await opLocalidad(anLocNorm(dentro)); }
+  if(!p && /^(VILLA|BARRIO|B) /.test(n)) p = await opLocalidad(n.replace(/^(VILLA|BARRIO|B) /, ''));
+  return p;
+}
+
+async function anArmar(){
+  const filas = [];
+  anS.archivos.forEach(a => a.hojas.forEach(h => { if(h.sel) h.filas.forEach(r => filas.push({...r, hoja: h.hoja, archivo: a.archivo, fh: h.fechaMax})); }));
+  if(!filas.length){ showToast('Marcá al menos una hoja', 'error'); return; }
+  anS.armando = true; renderAll();
+  const st = document.getElementById('anStatus');
+  const dudas = [], stops = [], porClave = new Map();
+  let nNor = 0, kgNor = 0, nTr = 0, kgTr = 0;
+  filas.forEach(r => {
+    if(/^NOR LOG/i.test(_stripAccents(r.cliente))){ nNor++; kgNor += r.kg; return; }
+    if(/^TRASPASO\b/i.test(_stripAccents(String(r.cliente).trim()))){ nTr++; kgTr += r.kg; return; }
+    const num = (String(r.dir).match(/\b\d{2,5}\b/) || [''])[0];
+    const k = opClaveCliente(r.cliente) + '|' + (num || adNorm(r.dir));
+    let s = porClave.get(k);
+    if(!s){
+      const L = anLocalidad(r.loc, r.dir, r.cliente);
+      s = {id: stops.length, cliente: r.cliente, dir: r.dir, loc: L.loc, locN: anLocNorm(L.loc), zona: r.zona, kg: 0, comps: [], emp: {}, hojas: [], f: null, dud: L.dud ? [L.dud] : []};
+      stops.push(s); porClave.set(k, s);
+    }
+    s.kg = Math.round((s.kg + r.kg) * 100) / 100;
+    if(r.comp && !s.comps.includes(r.comp)) s.comps.push(r.comp);
+    const e = anEmpresa(r.empresa); s.emp[e] = (s.emp[e] || 0) + r.kg;
+    if(!s.hojas.includes(r.hoja)) s.hojas.push(r.hoja);
+    let f = r.f;
+    if(f && r.fh && r.fh - f > 30){ s.dud.push(`La fecha de la factura venía ${anFechaTxt(f)}/${anDeNum(f).getUTCFullYear()}: usé ${anFechaTxt(r.fh)}, la de la hoja`); f = r.fh; }
+    if(f && (s.f == null || f < s.f)) s.f = f;
+  });
+  if(nNor) dudas.push({cliente: 'NOR LOGÍSTICA S.R.L.', kg: kgNor, txt: `${nNor} ${nNor > 1 ? 'renglones' : 'renglón'} a nombre de NOR: es stock para el depósito, no es una entrega. Lo dejé afuera.`});
+  if(nTr) dudas.push({cliente: 'Traspasos', kg: Math.round(kgTr), txt: `${nTr} ${nTr > 1 ? 'renglones' : 'renglón'} de traspaso: no ${nTr > 1 ? 'son entregas' : 'es una entrega'} a un cliente. Lo dejé afuera.`});
+  stops.forEach(s => {
+    const es = Object.entries(s.emp).sort((a, b) => b[1] - a[1]);
+    s.empresa = es[0][0]; s.empresas = es.map(x => anTitulo(x[0])).join(' + ');
+    const d = anDiaSalida(s); s.n = d.n; s.whyDia = d.why;
+    const c = anChoferSug(s, Math.min(anDow(s.n), 5)); s.chofer = c.c; s.peso = c.peso; s.whyChofer = c.why;
+    if(!anHistCliente(s.cliente).length) s.dud.push('Cliente sin historial en los repartos' + (opEsNuevo({cliente: s.cliente, direccion: s.dir}) ? ': es nuevo, revisá la dirección' : ''));
+    if(!s.chofer) s.dud.push('Sin chofer sugerido: elegilo vos');
+  });
+  // Ubicación por localidad (una consulta por localidad)
+  const locs = [...new Set(stops.map(s => s.loc).filter(Boolean))];
+  const pos = {};
+  for(let i = 0; i < locs.length; i++){
+    if(st) st.textContent = `Ubicando localidades para ordenar las paradas... (${i + 1}/${locs.length})`;
+    pos[locs[i]] = await anUbicarLoc(locs[i]);
+  }
+  stops.forEach(s => {
+    const p = pos[s.loc];
+    s.km = p ? Math.round(kmDesdeDeposito(p) * 1.3 * 10) / 10 : null;
+    if(!p) s.dud.push(`No ubiqué la localidad${s.loc ? ' "' + s.loc + '"' : ''}: queda al final del reparto`);
+  });
+  // Camiones: por día, las paradas de la misma localidad van juntas (salvo Capital, donde salen varios camiones)
+  // y cada grupo va con el chofer que más votan sus clientes. Después se juntan los grupos del mismo chofer.
+  const repartos = [];
+  const dias = [...new Set(stops.map(s => s.n))].sort((a, b) => a - b);
+  dias.forEach(n => {
+    const del = stops.filter(s => s.n === n), grupos = new Map();
+    del.forEach(s => { const g = (s.locN && s.locN !== 'CABA') ? 'L|' + s.locN : 'S|' + s.id; if(!grupos.has(g)) grupos.set(g, []); grupos.get(g).push(s); });
+    const porChofer = new Map();
+    grupos.forEach(arr => {
+      const v = new Map(); arr.forEach(s => { if(s.chofer) v.set(s.chofer, (v.get(s.chofer) || 0) + s.peso); });
+      const c = [...v].sort((a, b) => b[1] - a[1])[0];
+      const ch = c ? c[0] : '';
+      arr.forEach(s => { if(ch && s.chofer !== ch){ s.whyChofer += ` · va con ${anNombreChofer(ch)} por la localidad`; } });
+      if(!porChofer.has(ch)) porChofer.set(ch, []);
+      porChofer.get(ch).push(...arr.map(s => s.id));
+    });
+    [...porChofer].sort((a, b) => (a[0] ? 0 : 1) - (b[0] ? 0 : 1) || anNombreChofer(a[0]).localeCompare(anNombreChofer(b[0]))).forEach(([ch, ids]) => {
+      repartos.push({id: repartos.length + 1, n, chofer: ch, tipo: (ch && camPorChofer[ch]) || '', stops: ids});
+    });
+  });
+  stops.filter(s => s.dud.length).forEach(s => dudas.push({cliente: s.cliente, kg: s.kg, txt: s.dud.join('. ')}));
+  anS.res = {stops, repartos, dudas, hoy: anHoy(), hojas: [...new Set(filas.map(r => r.archivo + ' · ' + r.hoja))]};
+  anS.armando = false; anGuardar(); renderAll();
+}
+
+function anOrden(rep){
+  const S = anS.res.stops;
+  return rep.stops.map(i => S[i]).sort((a, b) => (b.km == null ? -1 : b.km) - (a.km == null ? -1 : a.km) || a.locN.localeCompare(b.locN) || a.cliente.localeCompare(b.cliente));
+}
+const anKg = rep => rep.stops.reduce((a, i) => a + anS.res.stops[i].kg, 0);
+function anMover(stopId, destino){
+  const R = anS.res, s = R.stops[stopId];
+  const de = R.repartos.find(r => r.stops.includes(stopId));
+  if(destino === 'nuevo'){
+    const nid = Math.max(0, ...R.repartos.map(r => r.id)) + 1;
+    R.repartos.push({id: nid, n: de.n, chofer: '', tipo: '', stops: []});
+    destino = nid;
+  }
+  const a = R.repartos.find(r => r.id === +destino);
+  if(!a || a === de) return;
+  de.stops = de.stops.filter(i => i !== stopId);
+  a.stops.push(stopId); s.n = a.n; s.movido = true;
+  R.repartos = R.repartos.filter(r => r.stops.length).sort((x, y) => x.n - y.n || x.id - y.id);
+  anGuardar(); renderAll();
+}
+function anAlMapa(rep){
+  const lista = anOrden(rep).map(s => ({cliente: s.cliente, direccion: [s.dir, s.loc].filter(Boolean).join(', '), kg: s.kg}));
+  if(rtElegidos.length && !confirm(`Esto reemplaza los ${rtElegidos.length} clientes elegidos para la ruta. ¿Seguir?`)) return;
+  rtElegidos = lista.slice(0, 60); rtGuardar();
+  if(rep.tipo){ const c = OP_CAMIONES.find(x => x.id === rep.tipo); if(c){ opS.camion = c.id; opS.consumo = c.consumo; } }
+  rtIrAArmar();
+}
+
+function anRepartoHTML(rep, idx, todos){
+  const R = anS.res, orden = anOrden(rep), kg = anKg(rep), pat = rep.chofer ? anPatente(rep.chofer) : '';
+  const cap = capAviso(kg, rep.tipo, rep.chofer);
+  const choferes = anIdx().activos;
+  const opsMover = id => `<select class="an-mover" data-stop="${id}"><option value="">Mover a...</option>${todos.filter(r => r !== rep).map(r => `<option value="${r.id}">${opEsc(anDiaTxt(r.n))} · ${opEsc(anNombreChofer(r.chofer))} (reparto ${r.id})</option>`).join('')}<option value="nuevo">Reparto nuevo, mismo día</option></select>`;
+  return `<article class="ad-card an-rep" id="anRep${rep.id}">
+    <div class="ad-head"><div><div class="ad-name">Reparto ${rep.id} · ${opEsc(anNombreChofer(rep.chofer))}</div>
+      <div class="ad-meta">${opEsc(anDiaTxt(rep.n))}${rep.n < R.hoy ? ' (ya pasó: fijate si salió)' : ''} · ${orden.length} parada${orden.length === 1 ? '' : 's'} · <b>${kgFmt(kg)} kg</b></div></div>
+      ${pat ? `<span class="ad-plate">Camión ${opEsc(pat)}</span>` : ''}</div>
+    <div class="an-ctrl">
+      <label>Chofer<select data-repch="${rep.id}"><option value="">Sin chofer</option>${choferes.map(c => `<option value="${opEsc(c)}" ${c === rep.chofer ? 'selected' : ''}>${opEsc(anNombreChofer(c))}</option>`).join('')}${rep.chofer && !choferes.includes(rep.chofer) ? `<option selected value="${opEsc(rep.chofer)}">${opEsc(anNombreChofer(rep.chofer))}</option>` : ''}</select></label>
+      <label>Camión<select data-reptipo="${rep.id}"><option value="">Elegí el camión</option>${OP_CAMIONES.map(c => `<option value="${c.id}" ${c.id === rep.tipo ? 'selected' : ''}>${opEsc(c.nombre)}${capDe(c.id) ? ' · ' + kgFmt(capDe(c.id)) + ' kg' : ''}</option>`).join('')}</select></label>
+    </div>
+    <div class="ad-load ${cap.w ? 'w' : ''} ${cap.ok ? 'op-ok' : ''}">${cap.html}</div>
+    <div class="an-tabla"><table class="ad-table"><thead><tr><th>#</th><th>Cliente</th><th>Empresa</th><th class="r">Kg</th><th>Localidad</th><th>Dirección</th><th>Comprobantes</th><th></th></tr></thead><tbody>
+      ${orden.map((s, k) => `<tr><td>${k + 1}</td><td><b>${opEsc(s.cliente)}</b><small>${opEsc(s.whyChofer)} · día: ${opEsc(s.whyDia)}${s.km != null ? ` · ${kgFmt(s.km)} km aprox. del depósito` : ''}</small></td><td>${opEsc(s.empresas)}</td><td class="r">${kgFmt(s.kg, 2)}</td><td>${opEsc(s.loc || '—')}</td><td>${opEsc(s.dir)}</td><td>${opEsc(s.comps.join(' / '))}</td><td>${opsMover(s.id)}</td></tr>`).join('')}
+    </tbody></table></div>
+    <div class="ad-row"><button class="ad-ghost" data-repmapa="${rep.id}">Ver en el mapa y ordenar por calle</button></div>
+  </article>`;
+}
+
+function renderAnticipar(main){
+  const R = anS.res;
+  const hojasHTML = anS.archivos.length ? `<div class="an-hojas">${anS.archivos.map((a, ai) => `<div class="an-arch"><b>${opEsc(a.archivo)}</b> <a class="an-quitar" data-quitar="${ai}">quitar</a>${a.hojas.map((h, hi) => `<label class="op-chk"><input type="checkbox" data-hoja="${ai}|${hi}" ${h.sel ? 'checked' : ''}> ${opEsc(h.hoja)} · ${h.filas.length} renglones · ${kgFmt(h.filas.reduce((x, r) => x + r.kg, 0))} kg${h.fechaMax ? ' · factura ' + anFechaTxt(h.fechaMax) : ''}</label>`).join('')}</div>`).join('')}</div>` : '';
+  const hoy = anHoy(), fechas = [];
+  for(let n = hoy; fechas.length < 8; n++) if(anDow(n) < 6) fechas.push(n);
+  if(anS.diaFijo && !fechas.includes(+anS.diaFijo)) fechas.unshift(+anS.diaFijo);
+  let res = '';
+  if(R){
+    const dias = [...new Set(R.repartos.map(r => r.n))].sort((a, b) => a - b);
+    const kgTot = R.stops.reduce((a, s) => a + s.kg, 0);
+    res = `<div class="ad-bar"><span>${R.repartos.length} repartos · ${R.stops.length} paradas · ${kgFmt(kgTot)} kg</span></div>
+      <div class="an-dias">${dias.map(n => { const rs = R.repartos.filter(r => r.n === n); return `<a href="#anDia${n}" class="an-dia">${opEsc(anDiaTxt(n))}: ${rs.length} reparto${rs.length === 1 ? '' : 's'}, ${kgFmt(rs.reduce((a, r) => a + anKg(r), 0))} kg</a>`; }).join('')}${R.dudas.length ? `<a href="#anDudas" class="an-dia w">Para revisar: ${R.dudas.length}</a>` : ''}</div>
+      <p class="ad-meta">Los kilos son solo los de estos archivos: a cada camión se le suma después la carga del sistema NOR y la de WhatsApp. El chofer y el día son sugerencias según el historial al ${opEsc(DATA.hasta || '')}; con Darío se define quién va. Las paradas van de lo más lejos a lo más cerca del depósito, por localidad.</p>
+      ${dias.map(n => `<h2 class="display an-h2" id="anDia${n}">${opEsc(anDiaTxt(n))}</h2><div class="an-lista">${R.repartos.filter(r => r.n === n).map((r, i) => anRepartoHTML(r, i, R.repartos)).join('')}</div>`).join('')}
+      ${R.dudas.length ? `<h2 class="display an-h2" id="anDudas">Para revisar</h2><div class="ad-panel an-tabla"><table class="ad-table"><thead><tr><th>Cliente</th><th class="r">Kg</th><th>Qué pasa</th></tr></thead><tbody>${R.dudas.map(d => `<tr><td>${opEsc(d.cliente)}</td><td class="r">${kgFmt(d.kg, 2)}</td><td>${opEsc(d.txt)}</td></tr>`).join('')}</tbody></table></div>` : ''}`;
+  }
+  main.innerHTML = `
+    <div class="content-head"><h1 class="display">Anticipar repartos</h1>
+      <div class="sub">Subí la guía de Lactear o el detalle de Tremblay y te sugiere los repartos: día, chofer, paradas en orden y kilos por camión.</div></div>
+    <div class="ad-panel op-form">
+      <label class="an-subir"><b>Elegí el Excel</b> (guía de ruta de Lactear o TSN Operador Logístico de Tremblay). Podés subir los dos.
+        <input type="file" id="anFile" accept=".xlsx,.xls,.xlsm,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel" multiple ${anS.cargando ? 'disabled' : ''}></label>
+      ${anS.cargando ? '<div class="ad-meta">Leyendo el Excel...</div>' : ''}
+      ${hojasHTML}
+      ${anS.archivos.length ? `<div class="op-params">
+        <label>Día de salida<select id="anDiaFijo"><option value="">Según el historial</option>${fechas.map(n => `<option value="${n}" ${String(n) === String(anS.diaFijo) ? 'selected' : ''}>Todo el ${opEsc(anDiaTxt(n))}</option>`).join('')}</select></label></div>
+        <div class="ad-row"><button class="ad-primary" id="anGo" ${anS.armando ? 'disabled' : ''}>${anS.armando ? 'Armando...' : (R ? 'Volver a armar' : 'Armar repartos')}</button><button class="ad-ghost" id="anBorrar">Borrar todo</button></div>` : ''}
+      <div class="ad-meta" id="anStatus" style="margin-top:8px;"></div>
+      ${capCamposHTML()}
+    </div>
+    <div id="anRes">${res}</div>`;
+
+  const fi = main.querySelector('#anFile'); if(fi) fi.addEventListener('change', () => anSubir([...fi.files]));
+  main.querySelectorAll('[data-hoja]').forEach(c => c.addEventListener('change', () => { const [a, h] = c.dataset.hoja.split('|').map(Number); anS.archivos[a].hojas[h].sel = c.checked; anGuardar(); }));
+  main.querySelectorAll('[data-quitar]').forEach(b => b.addEventListener('click', () => { anS.archivos.splice(+b.dataset.quitar, 1); anS.res = null; anGuardar(); renderAll(); }));
+  const df = main.querySelector('#anDiaFijo'); if(df) df.addEventListener('change', () => { anS.diaFijo = df.value; anGuardar(); });
+  const go = main.querySelector('#anGo'); if(go) go.addEventListener('click', () => { if(!anS.armando) anArmar(); });
+  const bo = main.querySelector('#anBorrar'); if(bo) bo.addEventListener('click', () => { if(confirm('¿Borrar los archivos y el armado?')){ anS.archivos = []; anS.res = null; anS.diaFijo = ''; anGuardar(); renderAll(); } });
+  capWire(main, () => { if(anS.res) renderAll(); });
+  if(!R) return;
+  main.querySelectorAll('.an-mover').forEach(s => s.addEventListener('change', () => { if(s.value) anMover(+s.dataset.stop, s.value); }));
+  main.querySelectorAll('[data-repch]').forEach(s => s.addEventListener('change', () => {
+    const r = R.repartos.find(x => x.id === +s.dataset.repch); r.chofer = s.value;
+    if(r.chofer && camPorChofer[r.chofer]) r.tipo = camPorChofer[r.chofer];
+    anGuardar(); renderAll();
+  }));
+  main.querySelectorAll('[data-reptipo]').forEach(s => s.addEventListener('change', () => {
+    const r = R.repartos.find(x => x.id === +s.dataset.reptipo); r.tipo = s.value;
+    if(r.chofer){ if(s.value) camPorChofer[r.chofer] = s.value; else delete camPorChofer[r.chofer]; lsGuardar(CAM_CHOFER_KEY, camPorChofer); }
+    anGuardar(); renderAll();
+  }));
+  main.querySelectorAll('[data-repmapa]').forEach(b => b.addEventListener('click', () => { const r = R.repartos.find(x => x.id === +b.dataset.repmapa); if(r) anAlMapa(r); }));
+}
+
+// Carga de la ruta elegida contra el camión (pestaña Optimizar ruta)
+function opCargaHTML(){
+  const con = rtElegidos.filter(e => +e.kg > 0), kg = con.reduce((a, e) => a + +e.kg, 0), sin = rtElegidos.length - con.length;
+  if(!rtElegidos.length) return '';
+  if(!con.length) return `<div class="ad-load">Poné los kilos de cada cliente en la lista (casillero “kg”) y te aviso si la carga no entra en el camión.</div>`;
+  const a = capAviso(kg, opS.camion, null);
+  return `<div class="ad-load ${a.w ? 'w' : ''} ${a.ok ? 'op-ok' : ''}">${a.html}${sin ? ` <span class="ad-meta">Faltan los kilos de ${sin} cliente${sin === 1 ? '' : 's'}.</span>` : ''}</div>`;
 }
 
 function renderOptimizar(main){
@@ -2836,11 +3316,13 @@ function renderOptimizar(main){
       ${fuente}
       <div class="op-params">
         <label>Camión<select id="opCamion">${OP_CAMIONES.map(c => `<option value="${c.id}" ${c.id === opS.camion ? 'selected' : ''}>${opEsc(c.nombre)}</option>`).join('')}</select></label>
+        <label>Carga ese camión (kg)<input id="opCap" type="number" min="0" step="100" inputmode="numeric" value="${capKg[opS.camion] || ''}" placeholder="kg"></label>
         <label>Litros cada 100 km<input id="opConsumo" type="number" min="1" step="0.5" value="${opS.consumo}"></label>
         <label>$ por litro de gasoil<input id="opPrecioLitro" type="number" min="0" step="10" value="${opS.precioLitro}"></label>
         <label class="op-chk"><input id="opLejos" type="checkbox" ${opS.lejosACerca ? 'checked' : ''}> Arranca por el cliente más lejano y termina en el más cercano</label>
         <label class="op-chk"><input id="opVolver" type="checkbox" autocomplete="off" ${opS.volver ? 'checked' : ''}> Vuelve al depósito</label>
       </div>
+      ${opS.modo === 'elegidos' ? `<div id="opCarga">${opCargaHTML()}</div>` : ''}
       <div class="ad-row"><button class="ad-primary" id="opGo" ${opS.running ? 'disabled' : ''}>${opS.running ? (opS.modo === 'elegidos' ? 'Armando la ruta...' : 'Analizando...') : (opS.modo === 'elegidos' ? 'Armar ruta' : 'Analizar')}</button></div>
       <div class="ad-meta" id="opStatus" style="margin-top:8px;"></div>
     </div>
@@ -2854,6 +3336,12 @@ function renderOptimizar(main){
   wireAddressEdits(main);
   const num = (id, k) => { const e = document.getElementById(id); e.addEventListener('change', () => { const v = parseFloat(e.value); if(v >= 0){ opS[k] = v; if(opS.res) renderAll(); } }); };
   num('opConsumo', 'consumo'); num('opPrecioLitro', 'precioLitro');
+  document.getElementById('opCap').addEventListener('change', e => {
+    const v = parseFloat(e.target.value);
+    if(v > 0) capKg[opS.camion] = v; else delete capKg[opS.camion];
+    lsGuardar(CAP_KEY, capKg);
+    const c = document.getElementById('opCarga'); if(c) c.innerHTML = opCargaHTML();
+  });
   document.getElementById('opCamion').addEventListener('change', e => {
     const c = OP_CAMIONES.find(x => x.id === e.target.value); opS.camion = c.id; opS.consumo = c.consumo; renderAll();
   });
