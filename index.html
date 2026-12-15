@@ -625,7 +625,7 @@
 <script src="datos.js?v=20261212p" onerror="document.body.insertAdjacentHTML('afterbegin','<p style=&quot;padding:16px;background:#fee;color:#900;font:15px sans-serif;&quot;>No se pudieron cargar los datos. Recargá la página.</p>')"></script>
 <script>
 // Si el celular muestra una copia vieja de la página, se recarga sola con la versión nueva
-const APP_VER = '20261215t';
+const APP_VER = '20261215u';
 (function(){
   try{
     fetch(location.pathname + '?nc=' + Date.now(), {cache: 'no-store'}).then(r => r.ok ? r.text() : '').then(t => {
@@ -812,6 +812,18 @@ function loadCorrections(){
     .catch(() => { correctionsLoaded = true; });
 }
 
+// Coordenadas escritas en la dirección o en un link largo de Google Maps: "-34.7694, -58.2766", ".../@-34.76,-58.27,17z", "!3d-34.76!4d-58.27"
+// Sirven para clavar el punto exacto cuando el mapa ubica mal una dirección.
+function coordsDe(texto){
+  const t = String(texto || '');
+  const ok = (a, b) => { const lat = parseFloat(a), lon = parseFloat(b); return (lat < -20 && lat > -56 && lon < -52 && lon > -75) ? {lat, lon} : null; };
+  let m = t.match(/!3d(-\d{1,2}\.\d+)!4d(-\d{1,2}\.\d+)/);
+  if(m) return ok(m[1], m[2]);
+  m = t.match(/(-\d{1,2}\.\d{3,})\s*,\s*(-\d{1,2}\.\d{3,})/);
+  if(m) return ok(m[1], m[2]);
+  return null;
+}
+
 function displayAddressFor(cliente, direccionOriginal){
   const corr = CORRECTIONS[cliente];
   return (corr && corr.direccion) ? corr.direccion : (direccionOriginal || '');
@@ -849,7 +861,7 @@ function showToast(msg, type){
 }
 
 function editAddress(cliente, direccionActual){
-  const nueva = window.prompt(`Dirección correcta para "${cliente}":`, direccionActual || '');
+  const nueva = window.prompt(`Dirección correcta para "${cliente}":\n\nSi el mapa la sigue ubicando mal, agregá al final las coordenadas de Google Maps (mantené apretado el lugar y copiá los números, ej. -34.7694, -58.2766).`, direccionActual || '');
   if(nueva === null) return; // cancelado
   const val = nueva.trim();
   if(!val){ return; }
@@ -867,7 +879,10 @@ function editAddress(cliente, direccionActual){
   }).then(r => r.json()).then(res => {
     if(res && res.ok){
       CORRECTIONS[cliente] = {direccion: val, maps_url: mapsUrlFor(cliente) || '', fecha: ''};
-      showToast('✅ Dirección guardada', 'success');
+      // Si ya había una ruta armada con ese cliente, se borra para que se arme de nuevo con la dirección nueva
+      const enRuta = opS.res && opS.res.pts.some(q => q.cliente === cliente);
+      if(enRuta) opS.res = null;
+      showToast(enRuta ? '✅ Dirección guardada. Tocá “Armar ruta” de nuevo' : '✅ Dirección guardada', 'success');
       renderAll();
     } else {
       showToast('❌ No se pudo guardar. Probá de nuevo en un rato.', 'error');
@@ -1043,6 +1058,8 @@ function aliasLocalidades(d){ return ALIAS_LOCALIDAD.reduce((t, [re, v]) => t.re
 
 async function geocodeAddr(direccionOriginal, cliente){
   const base = direccionCorrections[direccionOriginal] || direccionOriginal;
+  const fijo = coordsDe(base);
+  if(fijo) return {...fijo, approx: false, fuente: 'coords'};
   const direccion = aliasLocalidades(base.replace(/\s*\/\s*/g,', ')) + (base.includes('Argentina') ? '' : ', Argentina');
   if(geocodeCache[direccion] !== undefined) return geocodeCache[direccion];
 
@@ -2398,6 +2415,8 @@ async function opGeoref(direccion, ref){
   return null;
 }
 async function opUbicar(parada, ref){
+  const fijo = coordsDe(direccionCorrections[parada.direccion] || parada.direccion);
+  if(fijo) return {...fijo, approx: false, fuente: 'coords'};
   if(!direccionCorrections[parada.direccion]){
     const g = await opGeoref(parada.direccion, ref);
     if(g) return g;
@@ -2582,7 +2601,7 @@ function opResultadoHTML(R){
   const etq = {hoja: 'Según hoja de ruta', maps: 'Según el link de Maps', lista: 'Orden de la lista', elegidos: 'En el orden en que los elegiste'}[R.origen || 'hoja'];
   const fila = (i, k, otra) => {
     const p = R.pts[i];
-    return `<li><span class="ad-n">${k+1}</span><span><b>${opEsc(p.cliente)}</b>${p.nuevo ? ' <span class="op-nuevo">Nuevo</span>' : ''}<small>${opEsc(p.direccion)}${p.approx ? ' · <i>ubicación aproximada</i>' : ''}${otra ? ` · antes iba ${otra}°` : ''}</small></span></li>`;
+    return `<li><span class="ad-n">${k+1}</span><span><b>${opEsc(p.cliente)}</b>${p.nuevo ? ' <span class="op-nuevo">Nuevo</span>' : ''}<small>${opEsc(p.direccion)} <a class="addr-edit" data-editcli="${opEsc(p.cliente)}" data-editdir="${opEsc(displayAddressFor(p.cliente, p.direccion))}" style="cursor:pointer;" title="Corregir dirección">✏️</a>${p.approx ? ' · <i>ubicación aproximada</i>' : ''}${otra ? ` · antes iba ${otra}°` : ''}</small></span></li>`;
   };
   const posHoja = {}; R.actual.forEach((i, k) => posHoja[i] = k + 1);
   const depo = t => `<li class="op-depo"><span class="ad-n">●</span><span><b>${t}: NOR LOGÍSTICA (depósito)</b><small>${OP_DEPO_TXT}</small></span></li>`;
@@ -2614,7 +2633,7 @@ function opResultadoHTML(R){
     ${opAvisoRegla(R)}
     ${R.lejosACerca && R.reglaOpt === false && R.kmRegla != null ? `<div class="ad-load w op-aviso">⚠ <b>El orden sugerido no cumple la regla.</b> Arrancando por el más lejano y terminando en el más cercano daba ${opFmt(R.kmRegla,1)} km, más que el recorrido ${R.origen === 'maps' ? 'del link' : ({lista: 'de la lista', elegidos: 'en el orden en que los elegiste'}[R.origen] || 'de la hoja de ruta')}. Te muestro el más corto que encontré.</div>` : ''}
     ${R.opt.join(',') === R.actual.join(',') ? `<div class="ad-load op-ok">✔ Probé otros órdenes saliendo de NOR${R.lejosACerca && R.reglaOpt !== false ? ' y respetando la regla' : ''}, y el recorrido ${R.origen === 'maps' ? 'del link' : ({lista: 'de la lista', elegidos: 'en el orden en que los elegiste'}[R.origen] || 'de la hoja de ruta')} ya es el más corto que encontré.</div>` : ''}
-    ${R.perdidas.length ? `<div class="ad-load w">No pude ubicar ${R.perdidas.length} parada(s), quedaron afuera de la cuenta: ${R.perdidas.map(p => opEsc(p.cliente)).join(', ')}</div>` : ''}
+    ${R.perdidas.length ? `<div class="ad-load w">No pude ubicar ${R.perdidas.length} parada(s), quedaron afuera de la cuenta: ${R.perdidas.map(p => `${opEsc(p.cliente)} <a class="addr-edit" data-editcli="${opEsc(p.cliente)}" data-editdir="${opEsc(p.direccion)}" style="cursor:pointer;" title="Corregir dirección">✏️</a>`).join(', ')}. Tocá ✏️ para corregir la dirección.</div>` : ''}
     <div class="op-maps${R.partes ? ' cuatro' : ''}">
       ${opCajas(R).map(c => `<div class="op-mapbox"><div class="op-maptit"><i class="${c.cls}"></i>${c.tit} · <b>${opFmt(c.km,1)} km</b></div><div class="embed-map-canvas" id="${c.id}"></div><div class="embed-map-status" id="${c.st}">Cargando mapa...</div>${mini(c.orden, c.q ? c.q.paradas : null, c.q && c.q.n > 1 ? c.q.desde : null, c.cls)}</div>`).join('')}
     </div>
@@ -2779,7 +2798,7 @@ function rtRenderBarra(){
 function rtFuenteHTML(){
   if(!rtElegidos.length) return `<div class="rt-vacio"><b>Todavía no elegiste clientes.</b> Buscá un cliente arriba (nombre, dirección o localidad) y tocá <b>“+ Agregar a la ruta”</b>. Podés buscar y agregar todos los que quieras; la lista se guarda.</div>`;
   return `<div><b>Clientes elegidos</b> (${rtElegidos.length}) · la ruta sale de NOR. Para sumar más, buscalos arriba y tocá “+ Agregar a la ruta”.</div>
-    <ol class="rt-lista">${rtElegidos.map((e, i) => `<li><span class="n">${i + 1}</span><span class="t"><b>${esc(e.cliente)}</b><small>${esc(displayAddressFor(e.cliente, e.direccion))}</small></span>${i > 0 ? `<button data-rtup="${i}" title="Subir">↑</button>` : ''}<button data-rtdel="${i}" title="Quitar">✕</button></li>`).join('')}</ol>
+    <ol class="rt-lista">${rtElegidos.map((e, i) => `<li><span class="n">${i + 1}</span><span class="t"><b>${esc(e.cliente)}</b><small>${esc(displayAddressFor(e.cliente, e.direccion))} <a class="addr-edit" data-editcli="${esc(e.cliente)}" data-editdir="${esc(displayAddressFor(e.cliente, e.direccion))}" style="cursor:pointer;" title="Corregir dirección">✏️</a></small></span>${i > 0 ? `<button data-rtup="${i}" title="Subir">↑</button>` : ''}<button data-rtdel="${i}" title="Quitar">✕</button></li>`).join('')}</ol>
     <div class="ad-row"><button class="ad-ghost" id="rtVaciar">Vaciar la lista</button></div>`;
 }
 function rtWireFuente(root){
@@ -2832,6 +2851,7 @@ function renderOptimizar(main){
   const rp = document.getElementById('opReparto'); if(rp) rp.addEventListener('change', () => { opS.reparto = rp.value; });
   const tx = document.getElementById('opTexto'); if(tx) tx.addEventListener('input', () => { opS.texto = tx.value; });
   if(opS.modo === 'elegidos') rtWireFuente(main);
+  wireAddressEdits(main);
   const num = (id, k) => { const e = document.getElementById(id); e.addEventListener('change', () => { const v = parseFloat(e.value); if(v >= 0){ opS[k] = v; if(opS.res) renderAll(); } }); };
   num('opConsumo', 'consumo'); num('opPrecioLitro', 'precioLitro');
   document.getElementById('opCamion').addEventListener('change', e => {
