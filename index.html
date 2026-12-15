@@ -401,6 +401,26 @@
 
   .empty-state{color:var(--text-faint);font-size:13px;text-align:center;padding:60px 20px;}
 
+  /* ---------- Elegir clientes para armar una ruta ---------- */
+  .sr-top{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;}
+  .rt-add{flex:none;border:1.5px solid var(--amber);background:var(--panel);color:var(--amber);border-radius:8px;padding:7px 12px;font:700 13px 'Inter',sans-serif;cursor:pointer;white-space:nowrap;}
+  .rt-add.on{background:var(--amber);color:#FFFFFF;}
+  .sr-card.rt-on{border-color:var(--amber);box-shadow:0 0 0 1px var(--amber) inset;}
+  #rtBarra{position:fixed;left:50%;bottom:14px;transform:translateX(-50%);z-index:900;display:none;align-items:center;gap:10px;
+    background:#111;color:#FFF;border-radius:12px;padding:9px 10px 9px 16px;box-shadow:0 6px 20px rgba(0,0,0,.3);max-width:calc(100vw - 20px);font:600 14px 'Inter',sans-serif;}
+  #rtBarra.show{display:flex;}
+  #rtBarra button{border:0;border-radius:8px;padding:9px 14px;font:700 14px 'Inter',sans-serif;cursor:pointer;white-space:nowrap;}
+  #rtBarra .rt-go{background:#FFF;color:#000;}
+  #rtBarra .rt-x{background:transparent;color:#BBB;padding:9px 6px;}
+  body.rt-pad{padding-bottom:80px;}
+  .rt-lista{list-style:none;margin:8px 0 10px;padding:0;display:flex;flex-direction:column;gap:6px;}
+  .rt-lista li{display:flex;align-items:center;gap:8px;border:1px solid var(--border);border-radius:8px;padding:8px 10px;background:var(--panel);}
+  .rt-lista .n{flex:none;width:22px;height:22px;border-radius:50%;background:var(--amber);color:#FFF;font:700 12px 'Inter',sans-serif;display:flex;align-items:center;justify-content:center;}
+  .rt-lista .t{flex:1;min-width:0;font-size:13.5px;}
+  .rt-lista .t small{display:block;color:var(--text-muted);font-size:12px;}
+  .rt-lista button{flex:none;border:1px solid var(--border);background:var(--panel);border-radius:6px;padding:5px 8px;cursor:pointer;font-size:13px;}
+  .rt-vacio{color:var(--text-muted);font-size:13.5px;margin:6px 0 10px;}
+
   ::-webkit-scrollbar{width:9px;height:9px;}
   ::-webkit-scrollbar-track{background:var(--ink);}
   ::-webkit-scrollbar-thumb{background:var(--panel-3);border-radius:6px;}
@@ -603,7 +623,7 @@
 <script src="datos.js?v=20261212p" onerror="document.body.insertAdjacentHTML('afterbegin','<p style=&quot;padding:16px;background:#fee;color:#900;font:15px sans-serif;&quot;>No se pudieron cargar los datos. Recargá la página.</p>')"></script>
 <script>
 // Si el celular muestra una copia vieja de la página, se recarga sola con la versión nueva
-const APP_VER = '20261212p';
+const APP_VER = '20261215r';
 (function(){
   try{
     fetch(location.pathname + '?nc=' + Date.now(), {cache: 'no-store'}).then(r => r.ok ? r.text() : '').then(t => {
@@ -883,8 +903,8 @@ function renderMain(){
         ${results.map(r => {
           const dirMostrada = displayAddressFor(r.cliente, r.direccion);
           return `
-          <div class="sr-card">
-            <div class="sr-cliente">${esc(r.cliente)}</div>
+          <div class="sr-card${rtEsta(r.cliente, r.direccion) ? ' rt-on' : ''}">
+            <div class="sr-top"><div class="sr-cliente">${esc(r.cliente)}</div>${rtBotonHTML(r.cliente, r.direccion)}</div>
             <div class="sr-dir">${esc(dirMostrada)} ${mapsLinkFor(r.cliente, dirMostrada) ? `<a href="${esc(mapsLinkFor(r.cliente, dirMostrada))}" target="_blank" rel="noopener" style="font-size:11px;text-decoration:none;" title="Ver en Google Maps">🗺</a>` : ''} <a class="addr-edit" data-editcli="${esc(r.cliente)}" data-editdir="${esc(dirMostrada)}" style="cursor:pointer;font-size:11px;" title="Corregir dirección">✏️</a></div>
             ${(() => {
               const h = (DATA.stats.historial_clientes[r.cliente] || []);
@@ -911,6 +931,7 @@ function renderMain(){
         }).join('')}
       </div>
     `;
+    rtWireBotones(main);
     main.querySelectorAll('.sr-last[data-hist]').forEach(el => {
       el.addEventListener('click', () => openClientModal(el.dataset.hist));
     });
@@ -1823,6 +1844,7 @@ function renderAll(){
   aside.style.display = 'none';
   updateSearchHint();
   renderMain();
+  rtRenderBarra();
 }
 
 // ---------- Armar el día (plan por chofer y día de la semana, según hojas de ruta 2026) ----------
@@ -2441,7 +2463,7 @@ function opEsNuevo(p){
 
 // Texto del reparto para pegar en WhatsApp (sug = orden sugerido; si no, el orden original)
 function opTextoWa(R, sug){
-  const etq = sug ? 'Orden sugerido' : {hoja: 'Según hoja de ruta', maps: 'Según el link de Maps', lista: 'Según la lista'}[R.origen || 'hoja'];
+  const etq = sug ? 'Orden sugerido' : {hoja: 'Según hoja de ruta', maps: 'Según el link de Maps', lista: 'Según la lista', elegidos: 'En el orden en que los elegiste'}[R.origen || 'hoja'];
   const orden = sug ? R.opt : R.actual, km = sug ? R.kmO : R.kmA, partes = sug ? R.partesO : R.partes;
   const lin = [`*${R.titulo}*`, `${etq} · ${orden.length} paradas · ${opFmt(km,1)} km`, `Salida: NOR LOGÍSTICA — ${OP_DEPO_TXT}`];
   const fila = (i, k) => `${k+1}. ${R.pts[i].cliente} — ${R.pts[i].direccion}${R.pts[i].nuevo ? ' (cliente nuevo)' : ''}`;
@@ -2477,6 +2499,10 @@ async function opAnalizar(){
     if(r.errores.includes('corto')) showToast('Algún link era corto y no se pudo leer: abrilo y copiá el link largo', 'error');
     paradas = r.paradas;
     titulo = 'Recorrido de Google Maps';
+  } else if(opS.modo === 'elegidos'){
+    paradas = rtElegidos.map(e => ({cliente: e.cliente, direccion: displayAddressFor(e.cliente, e.direccion)}));
+    if(paradas.length < 2){ showToast('Elegí al menos 2 clientes: buscalos arriba y tocá “+ Agregar a la ruta”', 'error'); return; }
+    titulo = `Clientes elegidos (${paradas.length})`;
   } else {
     paradas = opParsePegado(opS.texto);
     titulo = 'Lista pegada';
@@ -2520,7 +2546,7 @@ async function opAnalizar(){
   const kmA = opCosto(M, actual, opS.volver), kmO = opCosto(M, opt, opS.volver);
   opS.res = {
     titulo, pts, actual, opt, calles, perdidas, volver: opS.volver, lejosACerca: opS.lejosACerca, reglaOpt: optR.regla, kmRegla: optR.kmRegla,
-    ext: opExtremos(M, actual), kmDepo: pts.map((_, i) => M[0][i]), origen: opS.modo === 'hoja' ? 'hoja' : (opS.modo === 'maps' ? 'maps' : 'lista'),
+    ext: opExtremos(M, actual), kmDepo: pts.map((_, i) => M[0][i]), origen: opS.modo === 'hoja' ? 'hoja' : (opS.modo === 'maps' ? 'maps' : (opS.modo === 'elegidos' ? 'elegidos' : 'lista')),
     kmA, kmO, crA: opCruces(pts, actual, opS.volver), crO: opCruces(pts, opt, opS.volver),
     aprox: pts.filter(p => p.approx).length, nuevos: pts.filter(p => p.nuevo).length, georef: pts.filter(p => p.fuente === 'georef').length,
     partes: opPartes(pts, actual, opS.volver, M), lect
@@ -2534,7 +2560,7 @@ async function opAnalizar(){
 function opAvisoRegla(R){
   if(!R.ext || R.actual.length < 3) return '';
   const nom = i => `<b>${opEsc(R.pts[i].cliente)}</b> (${opFmt(R.kmDepo[i],1)} km del depósito)`;
-  const ori = {hoja: 'La hoja de ruta', maps: 'El recorrido del link', lista: 'La lista'}[R.origen || 'hoja'];
+  const ori = {hoja: 'La hoja de ruta', maps: 'El recorrido del link', lista: 'La lista', elegidos: 'El orden en que los elegiste'}[R.origen || 'hoja'];
   const prim = R.actual[0], ult = R.actual[R.actual.length - 1];
   const fallas = [];
   if(prim !== R.ext.lejos) fallas.push(`arranca por ${nom(prim)} y el más lejano es ${nom(R.ext.lejos)}`);
@@ -2551,7 +2577,7 @@ function opResultadoHTML(R){
   const gasoil = km => lt(km) * opS.precioLitro;
   const ltDia = lt(ahorroKm), plataDia = gasoil(ahorroKm);
   const camion = (OP_CAMIONES.find(c => c.id === opS.camion) || {nombre: 'Camión'}).nombre;
-  const etq = {hoja: 'Según hoja de ruta', maps: 'Según el link de Maps', lista: 'Orden de la lista'}[R.origen || 'hoja'];
+  const etq = {hoja: 'Según hoja de ruta', maps: 'Según el link de Maps', lista: 'Orden de la lista', elegidos: 'En el orden en que los elegiste'}[R.origen || 'hoja'];
   const fila = (i, k, otra) => {
     const p = R.pts[i];
     return `<li><span class="ad-n">${k+1}</span><span><b>${opEsc(p.cliente)}</b>${p.nuevo ? ' <span class="op-nuevo">Nuevo</span>' : ''}<small>${opEsc(p.direccion)}${p.approx ? ' · <i>ubicación aproximada</i>' : ''}${otra ? ` · antes iba ${otra}°` : ''}</small></span></li>`;
@@ -2561,7 +2587,7 @@ function opResultadoHTML(R){
   const lista = filas => depo('Salida') + filas + (R.volver ? depo('Vuelta') : '');
   const links = R.partesO ? R.partesO.flatMap(q => opMapsLinksSeq(R.pts, q.seq)) : opMapsLinks(R.pts, R.opt, R.volver);
   const linksA = R.partes ? R.partes.flatMap(q => opMapsLinksSeq(R.pts, q.seq)) : opMapsLinks(R.pts, R.actual, R.volver);
-  const etqA = {hoja: 'Según hoja de ruta', maps: 'Según el link de Maps', lista: 'Según la lista'}[R.origen || 'hoja'];
+  const etqA = {hoja: 'Según hoja de ruta', maps: 'Según el link de Maps', lista: 'Según la lista', elegidos: 'En el orden en que los elegiste'}[R.origen || 'hoja'];
   // Lista corta debajo de cada mapa, con los mismos números que el mapa
   const mini = (orden, solo, desde, cls = 'a') => {
     const pos = {}; orden.forEach((i, k) => pos[i] = k + 1);
@@ -2584,8 +2610,8 @@ function opResultadoHTML(R){
     }).join(' · ')})` : ''}${R.georef ? ` (${R.georef} con el buscador de direcciones del gobierno)` : ''}${R.volver ? ', con vuelta al depósito' : ', sin vuelta al depósito (termina en la última parada)'}. ${R.calles ? 'Km medidos por calle (OSRM).' : 'No se pudo medir por calle: km estimados en línea recta × 1,35.'} Gasoil: ${camion}, ${opFmt(opS.consumo,1)} L cada 100 km, a $${opFmt(opS.precioLitro)} el litro (consumo estimado: cambialo por el real de cada camión). ${R.lejosACerca && R.reglaOpt !== false ? 'El orden sugerido arranca por el cliente más lejano al depósito y termina en el más cercano. ' : ''}Los cruces se cuentan sobre el mapa en línea recta.${R.aprox ? ` ${R.aprox} dirección(es) ubicadas de forma aproximada: revisalas en “Direcciones a revisar”.` : ''}</p>
     ${R.nuevos ? `<div class="ad-load op-nuevos"><span class="op-nuevo">Nuevo</span> ${R.nuevos === 1 ? '1 parada no figura' : R.nuevos + ' paradas no figuran'} en ningún reparto del año (desde el 1/1, por cliente y dirección): ${R.pts.filter(p => p.nuevo).map(p => `<b>${opEsc(p.cliente)}</b>`).join(', ')}. Conviene confirmar la dirección antes de salir.</div>` : ''}
     ${opAvisoRegla(R)}
-    ${R.lejosACerca && R.reglaOpt === false && R.kmRegla != null ? `<div class="ad-load w op-aviso">⚠ <b>El orden sugerido no cumple la regla.</b> Arrancando por el más lejano y terminando en el más cercano daba ${opFmt(R.kmRegla,1)} km, más que el recorrido ${R.origen === 'maps' ? 'del link' : (R.origen === 'lista' ? 'de la lista' : 'de la hoja de ruta')}. Te muestro el más corto que encontré.</div>` : ''}
-    ${R.opt.join(',') === R.actual.join(',') ? `<div class="ad-load op-ok">✔ Probé otros órdenes saliendo de NOR${R.lejosACerca && R.reglaOpt !== false ? ' y respetando la regla' : ''}, y el recorrido ${R.origen === 'maps' ? 'del link' : (R.origen === 'lista' ? 'de la lista' : 'de la hoja de ruta')} ya es el más corto que encontré.</div>` : ''}
+    ${R.lejosACerca && R.reglaOpt === false && R.kmRegla != null ? `<div class="ad-load w op-aviso">⚠ <b>El orden sugerido no cumple la regla.</b> Arrancando por el más lejano y terminando en el más cercano daba ${opFmt(R.kmRegla,1)} km, más que el recorrido ${R.origen === 'maps' ? 'del link' : ({lista: 'de la lista', elegidos: 'en el orden en que los elegiste'}[R.origen] || 'de la hoja de ruta')}. Te muestro el más corto que encontré.</div>` : ''}
+    ${R.opt.join(',') === R.actual.join(',') ? `<div class="ad-load op-ok">✔ Probé otros órdenes saliendo de NOR${R.lejosACerca && R.reglaOpt !== false ? ' y respetando la regla' : ''}, y el recorrido ${R.origen === 'maps' ? 'del link' : ({lista: 'de la lista', elegidos: 'en el orden en que los elegiste'}[R.origen] || 'de la hoja de ruta')} ya es el más corto que encontré.</div>` : ''}
     ${R.perdidas.length ? `<div class="ad-load w">No pude ubicar ${R.perdidas.length} parada(s), quedaron afuera de la cuenta: ${R.perdidas.map(p => opEsc(p.cliente)).join(', ')}</div>` : ''}
     <div class="op-maps${R.partes ? ' cuatro' : ''}">
       ${opCajas(R).map(c => `<div class="op-mapbox"><div class="op-maptit"><i class="${c.cls}"></i>${c.tit} · <b>${opFmt(c.km,1)} km</b></div><div class="embed-map-canvas" id="${c.id}"></div><div class="embed-map-status" id="${c.st}">Cargando mapa...</div>${mini(c.orden, c.q ? c.q.paradas : null, c.q && c.q.n > 1 ? c.q.desde : null, c.cls)}</div>`).join('')}
@@ -2622,7 +2648,7 @@ function opMapaBase(id){
 }
 // Los cuadros de mapa: con un link, link y sugerido; con varias partes, cada parte del link arriba y cada parte del sugerido abajo
 function opCajas(R){
-  const etqA = {hoja: 'Según hoja de ruta', maps: 'Según el link de Maps', lista: 'Según la lista'}[R.origen || 'hoja'];
+  const etqA = {hoja: 'Según hoja de ruta', maps: 'Según el link de Maps', lista: 'Según la lista', elegidos: 'En el orden en que los elegiste'}[R.origen || 'hoja'];
   if(!R.partes) return [
     {id: 'opMapA', st: 'opMapStatusA', cls: 'a', tit: etqA, km: R.kmA, orden: R.actual, q: null},
     {id: 'opMapO', st: 'opMapStatusO', cls: 'o', tit: 'Orden sugerido', km: R.kmO, orden: R.opt, q: null}];
@@ -2652,7 +2678,7 @@ async function opDibujarMapa(R){
       return L.marker([p.lat, p.lon], {icon, zIndexOffset: 1000}).bindPopup(`<b>${opEsc(p.cliente)}</b><br>${opEsc(p.direccion)}${txt}`);
     }).filter(Boolean));
   };
-  const nomA = R.origen === 'maps' ? 'como venía en el link' : (R.origen === 'lista' ? 'en el orden de la lista' : 'como figura en la hoja de ruta');
+  const nomA = R.origen === 'maps' ? 'como venía en el link' : ({lista: 'en el orden de la lista', elegidos: 'en el orden en que los elegiste'}[R.origen] || 'como figura en la hoja de ruta');
   cajas.forEach(c => {
     c.color = c.cls === 'a' ? OP_ROJO : OP_AZUL;
     c.seq = c.q ? c.q.seq : (c.cls === 'a' ? seqA : seqO);
@@ -2691,6 +2717,72 @@ async function opDibujarMapa(R){
   });
 }
 
+// ---------- Elegir clientes desde el buscador y armar la ruta con ellos ----------
+// La lista queda guardada en el celular (localStorage), así no se pierde al buscar otro cliente o recargar.
+const RT_KEY = 'nor_ruta_elegidos';
+let rtElegidos = (() => { try{ const a = JSON.parse(localStorage.getItem(RT_KEY) || '[]'); return Array.isArray(a) ? a.filter(e => e && e.cliente) : []; }catch(e){ return []; } })();
+const rtClave = (c, d) => (c + '|' + (d || '')).toUpperCase();
+function rtGuardar(){
+  try{ localStorage.setItem(RT_KEY, JSON.stringify(rtElegidos)); }catch(e){}
+  if(opS.modo === 'elegidos') opS.res = null; // la ruta armada ya no corresponde a la lista
+}
+function rtEsta(c, d){ const k = rtClave(c, d); return rtElegidos.some(e => rtClave(e.cliente, e.direccion) === k); }
+function rtAlternar(c, d){
+  const k = rtClave(c, d), i = rtElegidos.findIndex(e => rtClave(e.cliente, e.direccion) === k);
+  if(i >= 0){ rtElegidos.splice(i, 1); showToast(`Quitado de la ruta (${rtElegidos.length})`, 'info'); }
+  else {
+    if(rtElegidos.length >= 60){ showToast('Máximo 60 paradas por ruta', 'error'); return; }
+    rtElegidos.push({cliente: c, direccion: d || ''});
+    showToast(`Agregado a la ruta (${rtElegidos.length})`, 'success');
+  }
+  rtGuardar(); renderAll();
+}
+function rtBotonHTML(c, d){
+  const on = rtEsta(c, d);
+  return `<button class="rt-add${on ? ' on' : ''}" data-rtc="${esc(c)}" data-rtd="${esc(d || '')}">${on ? '✓ En la ruta' : '+ Agregar a la ruta'}</button>`;
+}
+function rtWireBotones(root){
+  root.querySelectorAll('.rt-add[data-rtc]').forEach(b => b.addEventListener('click', ev => { ev.stopPropagation(); rtAlternar(b.dataset.rtc, b.dataset.rtd); }));
+}
+function rtIrAArmar(){
+  state.tab = 'optimizar'; state.pattern = null; state.query = '';
+  searchInputEl.value = ''; shClearEl.classList.remove('show');
+  document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t.dataset.tab === 'optimizar'));
+  opS.modo = 'elegidos'; opS.res = null;
+  renderAll();
+  const m = document.getElementById('mainContent'); if(m) window.scrollTo({top: m.getBoundingClientRect().top + window.scrollY - 10});
+  if(rtElegidos.length >= 2 && !opS.running) opAnalizar();
+}
+// Barra de abajo: cuántos clientes hay elegidos y el botón para armar la ruta
+function rtRenderBarra(){
+  let bar = document.getElementById('rtBarra');
+  if(!bar){
+    bar = document.createElement('div'); bar.id = 'rtBarra';
+    document.body.appendChild(bar);
+    bar.addEventListener('click', ev => {
+      const b = ev.target.closest('button'); if(!b) return;
+      if(b.classList.contains('rt-go')) rtIrAArmar();
+      if(b.classList.contains('rt-x') && confirm('¿Vaciar los clientes elegidos?')){ rtElegidos = []; rtGuardar(); renderAll(); }
+    });
+  }
+  const n = rtElegidos.length, enArmado = state.tab === 'optimizar' && opS.modo === 'elegidos' && !(state.query && state.query.length >= 3) && state.pattern === null;
+  const ver = n > 0 && !enArmado;
+  bar.classList.toggle('show', ver);
+  document.body.classList.toggle('rt-pad', ver);
+  if(ver) bar.innerHTML = `<span>🚚 ${n} cliente${n === 1 ? '' : 's'} para la ruta</span><button class="rt-go">${n >= 2 ? 'Armar ruta' : 'Ver'}</button><button class="rt-x" title="Vaciar">✕</button>`;
+}
+function rtFuenteHTML(){
+  if(!rtElegidos.length) return `<div class="rt-vacio"><b>Todavía no elegiste clientes.</b> Buscá un cliente arriba (nombre, dirección o localidad) y tocá <b>“+ Agregar a la ruta”</b>. Podés buscar y agregar todos los que quieras; la lista se guarda.</div>`;
+  return `<div><b>Clientes elegidos</b> (${rtElegidos.length}) · la ruta sale de NOR. Para sumar más, buscalos arriba y tocá “+ Agregar a la ruta”.</div>
+    <ol class="rt-lista">${rtElegidos.map((e, i) => `<li><span class="n">${i + 1}</span><span class="t"><b>${esc(e.cliente)}</b><small>${esc(displayAddressFor(e.cliente, e.direccion))}</small></span>${i > 0 ? `<button data-rtup="${i}" title="Subir">↑</button>` : ''}<button data-rtdel="${i}" title="Quitar">✕</button></li>`).join('')}</ol>
+    <div class="ad-row"><button class="ad-ghost" id="rtVaciar">Vaciar la lista</button></div>`;
+}
+function rtWireFuente(root){
+  root.querySelectorAll('[data-rtdel]').forEach(b => b.addEventListener('click', () => { rtElegidos.splice(+b.dataset.rtdel, 1); rtGuardar(); renderAll(); }));
+  root.querySelectorAll('[data-rtup]').forEach(b => b.addEventListener('click', () => { const i = +b.dataset.rtup; [rtElegidos[i - 1], rtElegidos[i]] = [rtElegidos[i], rtElegidos[i - 1]]; rtGuardar(); renderAll(); }));
+  const v = root.querySelector('#rtVaciar'); if(v) v.addEventListener('click', () => { if(confirm('¿Vaciar los clientes elegidos?')){ rtElegidos = []; rtGuardar(); renderAll(); } });
+}
+
 function renderOptimizar(main){
   const reps = OP_REPARTOS.filter(r => r.chofer === opS.chofer);
   if(opS.chofer && !reps.some(r => r.key === opS.reparto)) opS.reparto = reps.length ? reps[0].key : '';
@@ -2699,6 +2791,7 @@ function renderOptimizar(main){
         <textarea id="opLinks" placeholder="https://www.google.com/maps/dir/...">${opEsc(opS.links)}</textarea></label>
       <label><b>Segunda parte (opcional)</b>: si el reparto va en dos links, pegá acá el segundo. Se toma como la continuación del primero.
         <textarea id="opLinks2" placeholder="https://www.google.com/maps/dir/...">${opEsc(opS.links2)}</textarea></label>`
+    : opS.modo === 'elegidos' ? rtFuenteHTML()
     : opS.modo === 'hoja' ? `
       <label><b>Chofer</b>
         <select id="opChofer"><option value="">Elegí un chofer...</option>${OP_CHOFERES.map(c => `<option ${c === opS.chofer ? 'selected' : ''}>${opEsc(c)}</option>`).join('')}</select></label>
@@ -2711,6 +2804,7 @@ function renderOptimizar(main){
       <div class="sub">Mide los km por entrega de un reparto y sugiere un orden sin tramos cruzados, saliendo del depósito.</div></div>
     <p class="ad-help">Elegí un reparto de las hojas de ruta, pegá el link de un recorrido de Google Maps o una lista, y tocá “Analizar”. Compara los km del orden original contra el orden sugerido y te dice cuánto gasoil se ahorraría en el día.</p>
     <div class="ad-sec">
+      <button data-m="elegidos" class="${opS.modo === 'elegidos' ? 'on' : ''}">Clientes elegidos${rtElegidos.length ? ` (${rtElegidos.length})` : ''}</button>
       <button data-m="hoja" class="${opS.modo === 'hoja' ? 'on' : ''}">Reparto de la hoja de ruta</button>
       <button data-m="maps" class="${opS.modo === 'maps' ? 'on' : ''}">Link de Google Maps</button>
       <button data-m="pegar" class="${opS.modo === 'pegar' ? 'on' : ''}">Pegar una lista</button></div>
@@ -2723,7 +2817,7 @@ function renderOptimizar(main){
         <label class="op-chk"><input id="opLejos" type="checkbox" ${opS.lejosACerca ? 'checked' : ''}> Arranca por el cliente más lejano y termina en el más cercano</label>
         <label class="op-chk"><input id="opVolver" type="checkbox" autocomplete="off" ${opS.volver ? 'checked' : ''}> Vuelve al depósito</label>
       </div>
-      <div class="ad-row"><button class="ad-primary" id="opGo" ${opS.running ? 'disabled' : ''}>${opS.running ? 'Analizando...' : 'Analizar'}</button></div>
+      <div class="ad-row"><button class="ad-primary" id="opGo" ${opS.running ? 'disabled' : ''}>${opS.running ? (opS.modo === 'elegidos' ? 'Armando la ruta...' : 'Analizando...') : (opS.modo === 'elegidos' ? 'Armar ruta' : 'Analizar')}</button></div>
       <div class="ad-meta" id="opStatus" style="margin-top:8px;"></div>
     </div>
     <div id="opRes">${opS.res ? opResultadoHTML(opS.res) : ''}</div>`;
@@ -2732,6 +2826,7 @@ function renderOptimizar(main){
   const ch = document.getElementById('opChofer'); if(ch) ch.addEventListener('change', () => { opS.chofer = ch.value; opS.reparto = ''; opS.res = null; renderAll(); });
   const rp = document.getElementById('opReparto'); if(rp) rp.addEventListener('change', () => { opS.reparto = rp.value; });
   const tx = document.getElementById('opTexto'); if(tx) tx.addEventListener('input', () => { opS.texto = tx.value; });
+  if(opS.modo === 'elegidos') rtWireFuente(main);
   const num = (id, k) => { const e = document.getElementById(id); e.addEventListener('change', () => { const v = parseFloat(e.value); if(v >= 0){ opS[k] = v; if(opS.res) renderAll(); } }); };
   num('opConsumo', 'consumo'); num('opPrecioLitro', 'precioLitro');
   document.getElementById('opCamion').addEventListener('change', e => {
