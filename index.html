@@ -649,7 +649,7 @@
 <script src="datos.js?v=20261212p" onerror="document.body.insertAdjacentHTML('afterbegin','<p style=&quot;padding:16px;background:#fee;color:#900;font:15px sans-serif;&quot;>No se pudieron cargar los datos. Recargá la página.</p>')"></script>
 <script>
 // Si el celular muestra una copia vieja de la página, se recarga sola con la versión nueva
-const APP_VER = '20261215x';
+const APP_VER = '20261215y';
 (function(){
   try{
     fetch(location.pathname + '?nc=' + Date.now(), {cache: 'no-store'}).then(r => r.ok ? r.text() : '').then(t => {
@@ -2845,7 +2845,7 @@ const lsLeer = (k, def) => { try{ const v = JSON.parse(localStorage.getItem(k) |
 const lsGuardar = (k, v) => { try{ localStorage.setItem(k, JSON.stringify(v)); return true; }catch(e){ return false; } };
 let capKg = lsLeer(CAP_KEY, {});          // {mb710: 4000, ...} lo que carga cada tipo de camión
 let camPorChofer = lsLeer(CAM_CHOFER_KEY, {}); // chofer -> tipo de camión que usa
-const CAP_DEF = {mb710: 5500, ford11: 11000};   // lo que dijo Iván (15/12): Mercedes 710 máx. 5.500 kg, Ford 11 palets 11.000 kg
+const CAP_DEF = {mb710: 5500, ford8: 5500, mb1218: 12000, ford11: 11000};   // lo que dijo Iván (15/12): Mercedes 710 y Ford 8 palets 5.500 kg, Mercedes 1218 (14 palets) 12.000 kg, Ford 11 palets 11.000 kg
 const capDe = tipo => { const v = +capKg[tipo] || +CAP_DEF[tipo]; return v > 0 ? v : null; };
 const camNombre = tipo => (OP_CAMIONES.find(c => c.id === tipo) || {}).nombre || '';
 const kgFmt = (n, d = 0) => Number(n || 0).toLocaleString('es-AR', {minimumFractionDigits: 0, maximumFractionDigits: d});
