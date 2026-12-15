@@ -413,6 +413,8 @@
   #rtBarra .rt-go{background:#FFF;color:#000;}
   #rtBarra .rt-x{background:transparent;color:#BBB;padding:9px 6px;}
   body.rt-pad{padding-bottom:80px;}
+  body.rt-pad #nor-toast{bottom:84px !important;}
+  #rtBarra span{white-space:nowrap;}
   .rt-lista{list-style:none;margin:8px 0 10px;padding:0;display:flex;flex-direction:column;gap:6px;}
   .rt-lista li{display:flex;align-items:center;gap:8px;border:1px solid var(--border);border-radius:8px;padding:8px 10px;background:var(--panel);}
   .rt-lista .n{flex:none;width:22px;height:22px;border-radius:50%;background:var(--amber);color:#FFF;font:700 12px 'Inter',sans-serif;display:flex;align-items:center;justify-content:center;}
@@ -623,7 +625,7 @@
 <script src="datos.js?v=20261212p" onerror="document.body.insertAdjacentHTML('afterbegin','<p style=&quot;padding:16px;background:#fee;color:#900;font:15px sans-serif;&quot;>No se pudieron cargar los datos. Recargá la página.</p>')"></script>
 <script>
 // Si el celular muestra una copia vieja de la página, se recarga sola con la versión nueva
-const APP_VER = '20261215r';
+const APP_VER = '20261215s';
 (function(){
   try{
     fetch(location.pathname + '?nc=' + Date.now(), {cache: 'no-store'}).then(r => r.ok ? r.text() : '').then(t => {
@@ -833,7 +835,7 @@ function showToast(msg, type){
   if(!el){
     el = document.createElement('div');
     el.id = 'nor-toast';
-    el.style.cssText = 'position:fixed;bottom:24px;left:50%;transform:translateX(-50%);color:#fff;padding:11px 20px;border-radius:8px;font-size:13.5px;z-index:9999;box-shadow:0 4px 14px rgba(0,0,0,.3);transition:opacity .2s ease;max-width:90vw;text-align:center;';
+    el.style.cssText = 'position:fixed;bottom:24px;left:50%;transform:translateX(-50%);pointer-events:none;color:#fff;padding:11px 20px;border-radius:8px;font-size:13.5px;z-index:9999;box-shadow:0 4px 14px rgba(0,0,0,.3);transition:opacity .2s ease;max-width:90vw;text-align:center;';
     document.body.appendChild(el);
   }
   const colors = {loading:'#1f1f1f', success:'#1e7d32', error:'#b3261e', info:'#1f1f1f'};
@@ -2769,7 +2771,7 @@ function rtRenderBarra(){
   const ver = n > 0 && !enArmado;
   bar.classList.toggle('show', ver);
   document.body.classList.toggle('rt-pad', ver);
-  if(ver) bar.innerHTML = `<span>🚚 ${n} cliente${n === 1 ? '' : 's'} para la ruta</span><button class="rt-go">${n >= 2 ? 'Armar ruta' : 'Ver'}</button><button class="rt-x" title="Vaciar">✕</button>`;
+  if(ver) bar.innerHTML = `<span>🚚 ${n} en la ruta</span><button class="rt-go">${n >= 2 ? 'Armar ruta' : 'Ver'}</button><button class="rt-x" title="Vaciar">✕</button>`;
 }
 function rtFuenteHTML(){
   if(!rtElegidos.length) return `<div class="rt-vacio"><b>Todavía no elegiste clientes.</b> Buscá un cliente arriba (nombre, dirección o localidad) y tocá <b>“+ Agregar a la ruta”</b>. Podés buscar y agregar todos los que quieras; la lista se guarda.</div>`;
