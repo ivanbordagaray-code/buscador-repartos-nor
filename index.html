@@ -649,7 +649,7 @@
 <script src="datos.js?v=20261212p" onerror="document.body.insertAdjacentHTML('afterbegin','<p style=&quot;padding:16px;background:#fee;color:#900;font:15px sans-serif;&quot;>No se pudieron cargar los datos. Recargá la página.</p>')"></script>
 <script>
 // Si el celular muestra una copia vieja de la página, se recarga sola con la versión nueva
-const APP_VER = '20261215v';
+const APP_VER = '20261215w';
 (function(){
   try{
     fetch(location.pathname + '?nc=' + Date.now(), {cache: 'no-store'}).then(r => r.ok ? r.text() : '').then(t => {
@@ -2845,7 +2845,8 @@ const lsLeer = (k, def) => { try{ const v = JSON.parse(localStorage.getItem(k) |
 const lsGuardar = (k, v) => { try{ localStorage.setItem(k, JSON.stringify(v)); return true; }catch(e){ return false; } };
 let capKg = lsLeer(CAP_KEY, {});          // {mb710: 4000, ...} lo que carga cada tipo de camión
 let camPorChofer = lsLeer(CAM_CHOFER_KEY, {}); // chofer -> tipo de camión que usa
-const capDe = tipo => { const v = +capKg[tipo]; return v > 0 ? v : null; };
+const CAP_DEF = {mb710: 5500};          // lo que dijo Iván (15/12): Mercedes 710 máx. 5.500 kg
+const capDe = tipo => { const v = +capKg[tipo] || +CAP_DEF[tipo]; return v > 0 ? v : null; };
 const camNombre = tipo => (OP_CAMIONES.find(c => c.id === tipo) || {}).nombre || '';
 const kgFmt = (n, d = 0) => Number(n || 0).toLocaleString('es-AR', {minimumFractionDigits: 0, maximumFractionDigits: d});
 
@@ -2868,7 +2869,7 @@ function capAviso(kg, tipo, chofer){
 function capCamposHTML(){
   return `<details class="an-cap"><summary>Capacidad de los camiones (kg)</summary>
     <p class="ad-meta">Poné cuántos kilos carga cada tipo de camión. Queda guardado en este celular y se usa para avisarte si un reparto no entra.</p>
-    <div class="op-params">${OP_CAMIONES.map(c => `<label>${opEsc(c.nombre)}<input type="number" min="0" step="100" inputmode="numeric" data-capkg="${c.id}" value="${capKg[c.id] || ''}" placeholder="kg"></label>`).join('')}</div></details>`;
+    <div class="op-params">${OP_CAMIONES.map(c => `<label>${opEsc(c.nombre)}<input type="number" min="0" step="100" inputmode="numeric" data-capkg="${c.id}" value="${capDe(c.id) || ''}" placeholder="kg"></label>`).join('')}</div></details>`;
 }
 function capWire(root, despues){
   root.querySelectorAll('[data-capkg]').forEach(e => e.addEventListener('change', () => {
@@ -3316,7 +3317,7 @@ function renderOptimizar(main){
       ${fuente}
       <div class="op-params">
         <label>Camión<select id="opCamion">${OP_CAMIONES.map(c => `<option value="${c.id}" ${c.id === opS.camion ? 'selected' : ''}>${opEsc(c.nombre)}</option>`).join('')}</select></label>
-        <label>Carga ese camión (kg)<input id="opCap" type="number" min="0" step="100" inputmode="numeric" value="${capKg[opS.camion] || ''}" placeholder="kg"></label>
+        <label>Carga ese camión (kg)<input id="opCap" type="number" min="0" step="100" inputmode="numeric" value="${capDe(opS.camion) || ''}" placeholder="kg"></label>
         <label>Litros cada 100 km<input id="opConsumo" type="number" min="1" step="0.5" value="${opS.consumo}"></label>
         <label>$ por litro de gasoil<input id="opPrecioLitro" type="number" min="0" step="10" value="${opS.precioLitro}"></label>
         <label class="op-chk"><input id="opLejos" type="checkbox" ${opS.lejosACerca ? 'checked' : ''}> Arranca por el cliente más lejano y termina en el más cercano</label>
