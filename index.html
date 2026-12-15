@@ -625,7 +625,7 @@
 <script src="datos.js?v=20261212p" onerror="document.body.insertAdjacentHTML('afterbegin','<p style=&quot;padding:16px;background:#fee;color:#900;font:15px sans-serif;&quot;>No se pudieron cargar los datos. Recargá la página.</p>')"></script>
 <script>
 // Si el celular muestra una copia vieja de la página, se recarga sola con la versión nueva
-const APP_VER = '20261215s';
+const APP_VER = '20261215t';
 (function(){
   try{
     fetch(location.pathname + '?nc=' + Date.now(), {cache: 'no-store'}).then(r => r.ok ? r.text() : '').then(t => {
@@ -2753,7 +2753,10 @@ function rtIrAArmar(){
   opS.modo = 'elegidos'; opS.res = null;
   renderAll();
   const m = document.getElementById('mainContent'); if(m) window.scrollTo({top: m.getBoundingClientRect().top + window.scrollY - 10});
-  if(rtElegidos.length >= 2 && !opS.running) opAnalizar();
+  if(rtElegidos.length >= 2 && !opS.running) opAnalizar().then(() => {
+    const r = document.getElementById('opRes');
+    if(r && opS.res && opS.modo === 'elegidos') r.scrollIntoView({block: 'start'});
+  });
 }
 // Barra de abajo: cuántos clientes hay elegidos y el botón para armar la ruta
 function rtRenderBarra(){
@@ -2804,7 +2807,7 @@ function renderOptimizar(main){
   main.innerHTML = `
     <div class="content-head"><h1 class="display">Optimizar ruta</h1>
       <div class="sub">Mide los km por entrega de un reparto y sugiere un orden sin tramos cruzados, saliendo del depósito.</div></div>
-    <p class="ad-help">Elegí un reparto de las hojas de ruta, pegá el link de un recorrido de Google Maps o una lista, y tocá “Analizar”. Compara los km del orden original contra el orden sugerido y te dice cuánto gasoil se ahorraría en el día.</p>
+    <p class="ad-help">${opS.modo === 'elegidos' ? 'Marcá clientes desde el buscador con “+ Agregar a la ruta” y tocá “Armar ruta”: te da el orden saliendo de NOR, con el mapa y el link para abrirlo en Google Maps.' : 'Elegí un reparto de las hojas de ruta, pegá el link de un recorrido de Google Maps o una lista, y tocá “Analizar”.'} Compara los km del orden original contra el orden sugerido y te dice cuánto gasoil se ahorraría en el día.</p>
     <div class="ad-sec">
       <button data-m="elegidos" class="${opS.modo === 'elegidos' ? 'on' : ''}">Clientes elegidos${rtElegidos.length ? ` (${rtElegidos.length})` : ''}</button>
       <button data-m="hoja" class="${opS.modo === 'hoja' ? 'on' : ''}">Reparto de la hoja de ruta</button>
