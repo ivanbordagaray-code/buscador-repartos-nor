@@ -1,0 +1,280 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Demoras en clientes - NOR</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0e0e0e);--ink:light-dark(#111,#f2f2f2);--grey:light-dark(#6b6b6b,#a3a3a3);--line:light-dark(#d9d9d9,#2e2e2e);--soft:light-dark(#f3f3f3,#1a1a1a);--red:#e4002b}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Archivo,system-ui,sans-serif;overflow-x:clip}
+main{max-width:1100px;margin:0 auto;padding:0 16px 48px}
+header{border-top:8px solid var(--ink);padding:18px 0 8px}
+h1{font-size:clamp(30px,7vw,48px);line-height:1.05;margin:0;font-stretch:112%;font-weight:800}
+.sub{color:var(--grey);margin:6px 0 0;font-size:15px}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:18px 0 22px;border-top:2px solid var(--ink);padding-top:10px}
+.stat b{display:block;font-size:clamp(28px,8vw,52px);font-stretch:112%;font-weight:800;line-height:1}
+.stat span{font-size:13px;color:var(--grey)}
+.grid{display:grid;gap:28px}
+@media(min-width:900px){.grid{grid-template-columns:minmax(0,380px) minmax(0,1fr);align-items:start}form{position:sticky;top:12px}}
+form{background:var(--soft);padding:16px;border-top:4px solid var(--ink)}
+h2{font-size:20px;margin:0 0 12px;font-stretch:112%;font-weight:800}
+label{display:block;font-size:13px;color:var(--grey);margin:10px 0 4px}
+input,textarea{width:100%;font:inherit;font-size:16px;padding:10px 12px;border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:0;min-height:44px}
+textarea{min-height:60px;resize:vertical}
+input:focus-visible,textarea:focus-visible,button:focus-visible{outline:3px solid var(--red);outline-offset:1px}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}
+.now{width:100%;margin-top:4px;min-height:36px;font-size:13px;background:none;border:1px solid var(--line);color:var(--ink)}
+button{font:inherit;cursor:pointer;min-height:44px;padding:0 14px;border:0;border-radius:0}
+.primary{background:var(--ink);color:var(--bg);font-weight:700;width:100%;margin-top:14px;font-size:17px}
+.ghost{background:none;border:1px solid var(--line);color:var(--ink)}
+.danger{background:var(--red);color:#fff}
+.calc{font-size:14px;margin-top:10px;color:var(--grey);min-height:1.5em}
+.msg{font-size:14px;margin-top:8px;min-height:1.4em}
+.msg.err{color:var(--red)}
+.formfoot{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+.formfoot button{flex:1}
+.tabs{display:flex;border-bottom:2px solid var(--ink);margin-bottom:12px;flex-wrap:wrap}
+.tabs button{background:none;color:var(--grey);font-weight:700;border-bottom:4px solid transparent;margin-bottom:-2px}
+.tabs button[aria-selected=true]{color:var(--ink);border-color:var(--red)}
+.tools{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+.tools input{flex:1 1 200px}
+.day{font-size:13px;font-weight:700;color:var(--grey);border-bottom:1px solid var(--line);padding:14px 0 4px}
+.row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;padding:10px 0;border-bottom:1px solid var(--line);cursor:pointer}
+.row:hover{background:var(--soft)}
+.row .c{font-weight:700}
+.row .e,.row .n{font-size:13px;color:var(--grey)}
+.row .n{grid-column:1/-1}
+.row .h{font-size:14px;font-variant-numeric:tabular-nums}
+.row .d{text-align:right;font-variant-numeric:tabular-nums}
+.row .d b{display:block;font-size:18px}
+.row .d span{font-size:12px;color:var(--grey)}
+.long b{color:var(--red)}
+.open{font-size:13px;font-weight:700}
+.row .act{grid-column:1/-1}
+.row .act button{min-height:36px;font-size:13px}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+th,td{text-align:left;padding:8px 6px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:13px;color:var(--grey);font-weight:600}
+.num{text-align:right}
+.empty{color:var(--grey);padding:20px 0}
+.note{font-size:13px;color:var(--grey);margin-top:16px}
+a{color:inherit}
+[hidden]{display:none!important}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;color:var(--grey)}.stack td:empty{display:none}}
+</style>
+</head>
+<body>
+<main>
+<header>
+<h1>Demoras en clientes</h1>
+<p class="sub">Anotá la hora de llegada y la de salida. El tiempo en el cliente se calcula solo.</p>
+</header>
+
+<section class="stats" aria-label="Totales">
+<div class="stat"><b id="s-n">–</b><span>registros</span></div>
+<div class="stat"><b id="s-hoy">–</b><span>hoy</span></div>
+<div class="stat"><b id="s-tot">–</b><span>tiempo promedio en el cliente</span></div>
+</section>
+
+<div class="grid">
+<form id="form" autocomplete="off">
+<h2 id="form-title">Anotar</h2>
+<label for="f-cliente">Cliente</label>
+<input id="f-cliente" list="dl-clientes" required>
+<datalist id="dl-clientes"></datalist>
+<div class="two">
+<div><label for="f-empresa">Empresa (opcional)</label><input id="f-empresa" list="dl-empresas"><datalist id="dl-empresas"></datalist></div>
+<div><label for="f-fecha">Fecha</label><input id="f-fecha" type="date" required></div>
+</div>
+<div class="two">
+<div><label for="f-llegada">Llegada</label><input id="f-llegada" type="time" required><button type="button" class="now" data-f="f-llegada">Ahora</button></div>
+<div><label for="f-salida">Salida</label><input id="f-salida" type="time"><button type="button" class="now" data-f="f-salida">Ahora</button></div>
+</div>
+<div class="calc" id="calc"></div>
+<label for="f-nota">Nota (opcional)</label>
+<textarea id="f-nota"></textarea>
+<button type="submit" class="primary" id="btn-save">Guardar</button>
+<div class="formfoot" id="edit-foot" hidden>
+<button type="button" class="ghost" id="btn-cancel">Cancelar</button>
+<button type="button" class="ghost" id="btn-del">Borrar</button>
+</div>
+<div class="formfoot" id="del-confirm" hidden>
+<button type="button" class="danger" id="btn-del-yes">Sí, borrar</button>
+<button type="button" class="ghost" id="btn-del-no">No</button>
+</div>
+<div class="msg" id="msg" role="status"></div>
+<p class="note">Podés guardar solo con la llegada y anotar la salida después con "Salió ahora". Los registros quedan guardados en este celular o compu. Para juntarlos, usá Exportar e Importar Excel.</p>
+</form>
+
+<section>
+<div class="tabs" role="tablist">
+<button type="button" role="tab" id="tab-reg" aria-selected="true">Registros</button>
+<button type="button" role="tab" id="tab-cli" aria-selected="false">Por cliente</button>
+</div>
+<div class="tools">
+<input id="q" type="search" placeholder="Buscar cliente o empresa" aria-label="Buscar">
+<button type="button" class="ghost" id="btn-xlsx">Exportar Excel</button>
+<button type="button" class="ghost" id="btn-imp">Importar Excel</button>
+<input type="file" id="file" accept=".xlsx,.xls,.csv" hidden>
+</div>
+<div id="v-reg"><div id="list"></div></div>
+<div id="v-cli" hidden>
+<table class="stack"><thead><tr><th>Cliente</th><th>Empresa</th><th class="num">Veces</th><th class="num">Tiempo promedio</th><th class="num">Máximo</th><th>Última vez</th></tr></thead><tbody id="tb-cli"></tbody></table>
+</div>
+<div class="msg" id="xmsg" role="status"></div>
+</section>
+</div>
+</main>
+
+<script src="../vendor/xlsx.full.min.js"></script>
+<script>
+{
+const KEY='nor_demoras_v1';
+const $=i=>document.getElementById(i);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const pad=n=>String(n).padStart(2,'0');
+const today=()=>{const d=new Date();return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())};
+const nowHM=()=>{const d=new Date();return pad(d.getHours())+':'+pad(d.getMinutes())};
+const toMin=t=>{if(!t||!/^\d{1,2}:\d{2}/.test(t))return null;const[h,m]=t.split(':').map(Number);return h*60+m};
+const diff=(a,b)=>{const x=toMin(a),y=toMin(b);if(x==null||y==null)return null;return (y-x+1440)%1440};
+const dur=m=>m==null||isNaN(m)?'':m<60?m+' min':Math.floor(m/60)+' h '+pad(m%60);
+const fdate=s=>{if(!s)return'';const[y,m,d]=s.split('-');return d+'/'+m+'/'+y};
+const avg=a=>{const v=a.filter(x=>x!=null);return v.length?Math.round(v.reduce((s,x)=>s+x,0)/v.length):null};
+const total=r=>diff(r.llegada,r.salida);
+const norm=s=>String(s||'').trim().toLowerCase();
+const newId=()=>'r'+Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+
+let rows=[],editing=null,storeOk=true;
+try{rows=JSON.parse(localStorage.getItem(KEY)||'[]');if(!Array.isArray(rows))rows=[]}catch{rows=[];storeOk=false}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(rows));return true}catch{storeOk=false;return false}}
+
+const form=$('form');
+$('f-fecha').value=today();
+function showMsg(t,err,el){const m=$(el||'msg');m.textContent=t;m.className='msg'+(err?' err':'')}
+function updCalc(){const t=total({llegada:$('f-llegada').value,salida:$('f-salida').value});$('calc').textContent=t!=null?'Tiempo en el cliente: '+dur(t):''}
+['f-llegada','f-salida'].forEach(i=>$(i).addEventListener('input',updCalc));
+document.querySelectorAll('.now').forEach(b=>b.addEventListener('click',()=>{$(b.dataset.f).value=nowHM();updCalc()}));
+$('f-cliente').addEventListener('change',()=>{
+  if($('f-empresa').value)return;
+  const c=norm($('f-cliente').value);
+  const last=[...rows].sort((a,b)=>(b.fecha||'').localeCompare(a.fecha||'')).find(r=>norm(r.cliente)===c&&r.empresa);
+  if(last)$('f-empresa').value=last.empresa;
+});
+
+function resetForm(){editing=null;form.reset();$('f-fecha').value=today();$('form-title').textContent='Anotar';$('btn-save').textContent='Guardar';$('edit-foot').hidden=true;$('del-confirm').hidden=true;updCalc()}
+function startEdit(id){
+  const r=rows.find(x=>x.id===id);if(!r)return;editing=id;
+  $('f-cliente').value=r.cliente||'';$('f-empresa').value=r.empresa||'';$('f-fecha').value=r.fecha||today();
+  $('f-llegada').value=r.llegada||'';$('f-salida').value=r.salida||'';$('f-nota').value=r.nota||'';
+  $('form-title').textContent='Editar registro';$('btn-save').textContent='Guardar cambios';
+  $('edit-foot').hidden=false;$('del-confirm').hidden=true;showMsg('');updCalc();
+  form.scrollIntoView({block:'start'});
+}
+
+form.addEventListener('submit',e=>{
+  e.preventDefault();
+  const data={fecha:$('f-fecha').value||today(),cliente:$('f-cliente').value.trim(),empresa:$('f-empresa').value.trim(),llegada:$('f-llegada').value,salida:$('f-salida').value,nota:$('f-nota').value.trim()};
+  if(!data.cliente||!data.llegada){showMsg('Falta el cliente o la hora de llegada.',true);return}
+  if(editing){const i=rows.findIndex(r=>r.id===editing);if(i>=0)rows[i]={...rows[i],...data}}
+  else rows.push({id:newId(),creado:Date.now(),...data});
+  const ok=save();resetForm();render();
+  showMsg(ok?'Guardado.':'Guardado solo mientras esté abierta la página: este navegador no deja guardar.',!ok);
+});
+$('btn-cancel').addEventListener('click',()=>{resetForm();showMsg('')});
+$('btn-del').addEventListener('click',()=>{$('del-confirm').hidden=false;$('edit-foot').hidden=true});
+$('btn-del-no').addEventListener('click',()=>{$('del-confirm').hidden=true;$('edit-foot').hidden=false});
+$('btn-del-yes').addEventListener('click',()=>{if(!editing)return;rows=rows.filter(r=>r.id!==editing);save();resetForm();render();showMsg('Registro borrado.')});
+
+function filtered(){const q=norm($('q').value);return q?rows.filter(r=>norm(r.cliente).includes(q)||norm(r.empresa).includes(q)||norm(r.nota).includes(q)):rows}
+function byClient(list){
+  const m=new Map();
+  for(const r of list){const k=norm(r.cliente);if(!k)continue;if(!m.has(k))m.set(k,{cliente:r.cliente,empresa:r.empresa||'',rs:[]});const g=m.get(k);g.rs.push(r);if(!g.empresa&&r.empresa)g.empresa=r.empresa}
+  return [...m.values()].map(g=>{const ts=g.rs.map(total).filter(x=>x!=null);return{cliente:g.cliente,empresa:g.empresa,veces:g.rs.length,tot:avg(ts),max:ts.length?Math.max(...ts):null,ultima:g.rs.map(r=>r.fecha||'').sort().pop()}})
+    .sort((a,b)=>b.veces-a.veces||(b.tot??0)-(a.tot??0));
+}
+
+function render(){
+  const list=filtered();
+  $('s-n').textContent=list.length;
+  $('s-hoy').textContent=rows.filter(r=>r.fecha===today()).length;
+  const t=avg(list.map(total));$('s-tot').textContent=t==null?'–':dur(t);
+  $('dl-clientes').innerHTML=[...new Set(rows.map(r=>r.cliente).filter(Boolean))].sort().map(c=>'<option value="'+esc(c)+'">').join('');
+  $('dl-empresas').innerHTML=[...new Set(rows.map(r=>r.empresa).filter(Boolean))].sort().map(c=>'<option value="'+esc(c)+'">').join('');
+  const sorted=[...list].sort((a,b)=>(b.fecha||'').localeCompare(a.fecha||'')||(toMin(b.llegada)??0)-(toMin(a.llegada)??0));
+  let html='',day=null;
+  for(const r of sorted){
+    if(r.fecha!==day){day=r.fecha;html+='<div class="day">'+esc(fdate(day))+'</div>'}
+    const to=total(r);
+    html+='<div class="row" data-id="'+esc(r.id)+'" tabindex="0" role="button">'
+      +'<div><div class="c">'+esc(r.cliente)+'</div>'+(r.empresa?'<div class="e">'+esc(r.empresa)+'</div>':'')+'<div class="h">'+esc(r.llegada)+' → '+esc(r.salida||'—')+'</div></div>'
+      +'<div class="d'+(to!=null&&to>=120?' long':'')+'">'+(to!=null?'<b>'+esc(dur(to))+'</b><span>en el cliente</span>':'<span class="open">Sin salida</span>')+'</div>'
+      +(r.nota?'<div class="n">'+esc(r.nota)+'</div>':'')
+      +(!r.salida?'<div class="act"><button type="button" class="ghost" data-exit="'+esc(r.id)+'">Salió ahora</button></div>':'')
+      +'</div>';
+  }
+  $('list').innerHTML=html||(rows.length?'<div class="empty">Nada coincide con la búsqueda.</div>':'<div class="empty">Todavía no hay registros. Anotá el primero o importá un Excel.</div>');
+  const g=byClient(list);
+  $('tb-cli').innerHTML=g.map(x=>'<tr><td>'+esc(x.cliente)+'</td><td>'+esc(x.empresa)+'</td><td class="num">'+x.veces+'</td><td class="num">'+esc(dur(x.tot))+'</td><td class="num">'+esc(dur(x.max))+'</td><td>'+esc(fdate(x.ultima))+'</td></tr>').join('')||'<tr><td colspan="6" class="empty">Sin datos.</td></tr>';
+  for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}
+}
+
+$('list').addEventListener('click',e=>{
+  const ex=e.target.closest('[data-exit]');
+  if(ex){e.stopPropagation();const r=rows.find(x=>x.id===ex.dataset.exit);if(r){r.salida=nowHM();save();render();showMsg('Salida anotada a las '+r.salida+'.')}return}
+  const r=e.target.closest('.row');if(r)startEdit(r.dataset.id);
+});
+$('list').addEventListener('keydown',e=>{if(e.key!=='Enter')return;const r=e.target.closest('.row');if(r&&e.target===r)startEdit(r.dataset.id)});
+$('q').addEventListener('input',render);
+function setTab(t){$('tab-reg').setAttribute('aria-selected',t==='reg');$('tab-cli').setAttribute('aria-selected',t==='cli');$('v-reg').hidden=t!=='reg';$('v-cli').hidden=t!=='cli'}
+$('tab-reg').addEventListener('click',()=>setTab('reg'));
+$('tab-cli').addEventListener('click',()=>setTab('cli'));
+
+$('btn-xlsx').addEventListener('click',()=>{
+  if(!window.XLSX){showMsg('No se pudo armar el Excel.',true,'xmsg');return}
+  const s=[...rows].sort((a,b)=>(a.fecha||'').localeCompare(b.fecha||'')||(toMin(a.llegada)??0)-(toMin(b.llegada)??0));
+  const reg=[['Fecha','Cliente','Empresa','Llegada','Salida','Tiempo en el cliente','Nota']].concat(s.map(r=>[fdate(r.fecha),r.cliente||'',r.empresa||'',r.llegada||'',r.salida||'',dur(total(r)),r.nota||'']));
+  const cli=[['Cliente','Empresa','Veces','Tiempo promedio','Máximo','Última vez']].concat(byClient(rows).map(x=>[x.cliente,x.empresa,x.veces,dur(x.tot),dur(x.max),fdate(x.ultima)]));
+  const wb=XLSX.utils.book_new();
+  const w1=XLSX.utils.aoa_to_sheet(reg);w1['!cols']=[10,34,16,8,8,14,40].map(w=>({wch:w}));
+  const w2=XLSX.utils.aoa_to_sheet(cli);w2['!cols']=[34,16,7,15,10,11].map(w=>({wch:w}));
+  XLSX.utils.book_append_sheet(wb,w1,'Registros');XLSX.utils.book_append_sheet(wb,w2,'Por cliente');
+  const d=today().split('-');XLSX.writeFile(wb,'Demoras en clientes '+d[2]+'-'+d[1]+'.xlsx');
+  showMsg('Excel descargado.',false,'xmsg');
+});
+
+$('btn-imp').addEventListener('click',()=>$('file').click());
+const cellTime=v=>{if(v==null||v==='')return'';if(typeof v==='number'){const m=Math.round((v%1)*1440);return pad(Math.floor(m/60)%24)+':'+pad(m%60)}const s=String(v).trim().match(/^(\d{1,2}):(\d{2})/);return s?pad(+s[1])+':'+s[2]:''};
+const cellDate=v=>{if(v==null||v==='')return'';if(typeof v==='number'){const d=new Date(Math.round((v-25569)*864e5));return d.getUTCFullYear()+'-'+pad(d.getUTCMonth()+1)+'-'+pad(d.getUTCDate())}const s=String(v).trim();let m=s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})/);if(m){const y=m[3].length===2?'20'+m[3]:m[3];return y+'-'+pad(+m[2])+'-'+pad(+m[1])}m=s.match(/^(\d{4})-(\d{2})-(\d{2})/);return m?m[0]:''};
+$('file').addEventListener('change',async()=>{
+  const f=$('file').files[0];$('file').value='';if(!f||!window.XLSX)return;
+  try{
+    const wb=XLSX.read(await f.arrayBuffer());
+    const ws=wb.Sheets['Registros']||wb.Sheets[wb.SheetNames[0]];
+    const data=XLSX.utils.sheet_to_json(ws,{header:1,raw:true,defval:''});
+    const head=(data[0]||[]).map(h=>norm(h));
+    const col=n=>head.findIndex(h=>h.startsWith(n));
+    const ci={f:col('fecha'),c:col('cliente'),e:col('empresa'),l:col('llegada')>=0?col('llegada'):col('hora de llegada'),s:col('salida'),n:col('nota')};
+    if(ci.c<0||ci.l<0){showMsg('El Excel tiene que tener columnas Cliente y Llegada.',true,'xmsg');return}
+    const keys=new Set(rows.map(r=>[r.fecha,norm(r.cliente),r.llegada].join('|')));
+    let add=0,dup=0;
+    for(const row of data.slice(1)){
+      const r={fecha:ci.f>=0?cellDate(row[ci.f]):'',cliente:String(row[ci.c]||'').trim(),empresa:ci.e>=0?String(row[ci.e]||'').trim():'',llegada:cellTime(row[ci.l]),salida:ci.s>=0?cellTime(row[ci.s]):'',nota:ci.n>=0?String(row[ci.n]||'').trim():''};
+      if(!r.cliente||!r.llegada)continue;
+      const k=[r.fecha,norm(r.cliente),r.llegada].join('|');
+      if(keys.has(k)){dup++;continue}
+      keys.add(k);rows.push({id:newId(),creado:Date.now(),...r});add++;
+    }
+    save();render();
+    showMsg('Importados '+add+' registros'+(dup?' ('+dup+' ya estaban)':'')+'.',false,'xmsg');
+  }catch{showMsg('No se pudo leer ese archivo.',true,'xmsg')}
+});
+
+if(!storeOk)showMsg('Este navegador no deja guardar datos. Lo que anotes se pierde al cerrar.',true);
+render();updCalc();
+}
+</script>
+</body>
+</html>
