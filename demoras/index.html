@@ -152,6 +152,23 @@ const newId=()=>'r'+Date.now().toString(36)+Math.random().toString(36).slice(2,7
 let rows=[],editing=null,storeOk=true;
 try{rows=JSON.parse(localStorage.getItem(KEY)||'[]');if(!Array.isArray(rows))rows=[]}catch{rows=[];storeOk=false}
 function save(){try{localStorage.setItem(KEY,JSON.stringify(rows));return true}catch{storeOk=false;return false}}
+const SEED=[
+['2026-11-17','Congelados de la Granja','La Italiana','13:00','14:20',''],
+['2026-11-26','Congelados de la Granja','La Italiana','14:00','16:00',''],
+['2026-12-01','Congelados de la Granja','La Italiana','13:10','15:24',''],
+['2026-12-10','Congelados de la Granja','La Italiana','14:40','16:10',''],
+['2026-12-17','Maxi Carrefour Tigre (INC S.A. Tigre)','','08:05','10:10','Llamado a descargar a las 09:45'],
+['2026-12-17','Delivery Here (EXO Logística)','','07:17','11:30','Descarga a las 09:36']
+];
+try{
+  if(!localStorage.getItem('nor_demoras_seed1')){
+    const keys=new Set(rows.map(r=>[r.fecha,norm(r.cliente),r.llegada].join('|')));
+    SEED.forEach(([fecha,cliente,empresa,llegada,salida,nota],i)=>{
+      if(!keys.has([fecha,norm(cliente),llegada].join('|')))rows.push({id:'seed'+(i+1),creado:Date.now(),fecha,cliente,empresa,llegada,salida,nota});
+    });
+    save();localStorage.setItem('nor_demoras_seed1','1');
+  }
+}catch{}
 
 const form=$('form');
 $('f-fecha').value=today();
